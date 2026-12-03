@@ -22,7 +22,8 @@ import { toast } from 'sonner';
 import { FRAMER_EXIT_TRANSITION, FRAMER_POPUP_TRANSITION } from '../lib/motion/springs';
 import { OPENCHAMBER_THEMES } from '../lib/theme/presets';
 import { useChamberStore, type SettingsTabId } from '../store/useChamberStore';
-import type { ThemeMode, UiFontWeight, WorkStatusSectionId } from '../types';
+import type { ThemeMode, UiFontWeight } from '../types';
+import { OVERVIEW_SECTIONS } from './layout/WorkStatusPanel';
 
 const NAV_ITEMS: Array<{
   id: SettingsTabId;
@@ -32,7 +33,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'appearance', label: '外观与主题', icon: Palette },
   { id: 'sidebar', label: '侧栏与分组', icon: SlidersHorizontal },
-  { id: 'work-status', label: '工作状态面板', icon: Activity },
+  { id: 'work-status', label: '概览侧栏', icon: Activity },
   { id: 'acp', label: 'ACP 运行时', icon: Cpu },
   { id: 'shortcuts', label: '快捷键', icon: Keyboard },
   { id: 'providers', label: 'Providers', icon: Server, placeholder: true },
@@ -75,14 +76,7 @@ const PLACEHOLDER_NOTES: Record<string, { title: string; detail: string }> = {
   },
 };
 
-const WORK_STATUS_ITEMS: Array<{ id: WorkStatusSectionId; label: string; desc: string }> = [
-  { id: 'status', label: '工作状态', desc: '显示 ACP 运行态、模型、模式与本轮耗时' },
-  { id: 'tasks', label: '执行计划', desc: '实时展示 ACP plan 步骤进度与勾选状态' },
-  { id: 'activity', label: '工具活动', desc: '汇总当前会话最近的工具调用记录' },
-  { id: 'files', label: '涉及文件', desc: '自动收集本轮读取或修改过的工作区文件' },
-  { id: 'subagents', label: '子智能体（占位）', desc: '预留 ACP 子智能体追踪区块' },
-  { id: 'mcp', label: 'MCP 服务（占位）', desc: '预留本地 MCP 服务状态区块' },
-];
+const WORK_STATUS_ITEMS = OVERVIEW_SECTIONS;
 
 export function SettingsModal() {
   const {

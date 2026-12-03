@@ -53,7 +53,7 @@ export function loadSettings(): AppSettings {
     compact: true,
     sidebarWidth: 272,
     workStatusPanelEnabled: true,
-    workStatusHiddenSections: ['mcp'],
+    workStatusHiddenSections: [],
     sidebarSections: [...DEFAULT_SIDEBAR_SECTIONS],
     sidebarPinLists: [],
     hiddenSidebarSections: [],

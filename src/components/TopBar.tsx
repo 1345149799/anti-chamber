@@ -119,10 +119,10 @@ export function TopBar() {
             backgroundColor: workStatusOpen ? 'var(--user-bubble-bg)' : 'transparent',
             color: workStatusOpen ? 'var(--primary)' : 'var(--muted-foreground)',
           }}
-          title={workStatusOpen ? '隐藏工作状态悬浮卡片 (Ctrl+J)' : '显示工作状态悬浮卡片 (Ctrl+J)'}
+          title={workStatusOpen ? '隐藏概览侧栏 (Ctrl+J)' : '显示概览侧栏 (Ctrl+J)'}
         >
           <Activity className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">工作状态</span>
+          <span className="hidden sm:inline">概览</span>
         </button>
       </div>
     </header>

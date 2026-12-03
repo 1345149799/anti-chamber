@@ -72,7 +72,7 @@ interface ChamberState {
   setShowArchived: (show: boolean) => void;
 
   setWorkStatusOpen: (open: boolean) => void;
-  toggleWorkStatusExpanded: (id: string) => void;
+  toggleWorkStatusExpanded: (id: string, current?: boolean) => void;
   toggleWorkStatusSectionHidden: (id: WorkStatusSectionId) => Promise<void>;
 
   setCommandPaletteOpen: (open: boolean) => void;
@@ -149,12 +149,7 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
 
   workStatusOpen: true,
   workStatusExpanded: {
-    status: true,
-    tasks: true,
-    activity: true,
-    files: true,
-    subagents: false,
-    mcp: false,
+    task_progress: true,
   },
 
   commandPaletteOpen: false,
@@ -294,9 +289,12 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
   setShowArchived: (show) => set({ showArchived: show }),
 
   setWorkStatusOpen: (open) => set({ workStatusOpen: open }),
-  toggleWorkStatusExpanded: (id) =>
+  toggleWorkStatusExpanded: (id, current) =>
     set((s) => ({
-      workStatusExpanded: { ...s.workStatusExpanded, [id]: !(s.workStatusExpanded[id] ?? true) },
+      workStatusExpanded: {
+        ...s.workStatusExpanded,
+        [id]: current !== undefined ? !current : !(s.workStatusExpanded[id] ?? false),
+      },
     })),
 
   toggleWorkStatusSectionHidden: async (id) => {

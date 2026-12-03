@@ -441,18 +441,27 @@ export class AcpBridge extends EventEmitter {
       if (existing) {
         if (typeof update.title === 'string' && update.title) existing.title = update.title;
         if (typeof update.kind === 'string' && update.kind) existing.toolKind = update.kind;
-        if (status) existing.status = status;
+        if (status) {
+          existing.status = status;
+          if ((status === 'completed' || status === 'failed') && !existing.endedAt) {
+            existing.endedAt = Date.now();
+          }
+        }
         if (update.rawInput !== undefined) existing.rawInput = update.rawInput;
         if (update.rawOutput !== undefined) existing.rawOutput = update.rawOutput;
         if (extractedText) existing.content = extractedText;
         if (extractedDiff) existing.diff = extractedDiff;
       } else {
+        const now = Date.now();
+        const initialStatus = status || 'in_progress';
         assistant.blocks.push({
           kind: 'tool_call',
           toolCallId,
           title: String(update.title || update.kind || '工具调用'),
           toolKind: typeof update.kind === 'string' ? update.kind : undefined,
-          status: status || 'in_progress',
+          status: initialStatus,
+          startedAt: now,
+          endedAt: initialStatus === 'completed' || initialStatus === 'failed' ? now : undefined,
           rawInput: update.rawInput,
           rawOutput: update.rawOutput,
           content: extractedText,
@@ -475,6 +484,13 @@ export class AcpBridge extends EventEmitter {
       } else {
         assistant.blocks.push({ kind: 'plan', entries });
       }
+    } else if (kind === 'available_commands_update' && Array.isArray(update.availableCommands)) {
+      session.availableCommands = (update.availableCommands as Array<Record<string, unknown>>).map((c) => ({
+        name: String(c.name || ''),
+        description: typeof c.description === 'string' ? c.description : undefined,
+      }));
+    } else if (kind === 'usage_update' && typeof update.used === 'number' && typeof update.size === 'number') {
+      session.contextUsage = { used: update.used, size: update.size };
     } else if (kind === 'current_mode_update' && typeof update.currentModeId === 'string') {
       session.currentModeId = update.currentModeId;
     } else if (kind === 'config_option_update' && Array.isArray(update.configOptions)) {

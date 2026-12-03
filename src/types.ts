@@ -40,7 +40,19 @@ export interface WorkspaceEntry {
   sidebarCollapsed?: boolean;
 }
 
-export type WorkStatusSectionId = 'status' | 'tasks' | 'activity' | 'files' | 'subagents' | 'mcp';
+export type WorkStatusSectionId =
+  | 'pull_requests'
+  | 'subagents'
+  | 'side_chats'
+  | 'background_tasks'
+  | 'goals'
+  | 'docs'
+  | 'artifacts'
+  | 'links'
+  | 'modified_files'
+  | 'uploaded_files'
+  | 'skills_used'
+  | 'task_progress';
 
 export interface AppSettings {
   agyPath: string;
@@ -110,6 +122,8 @@ export interface ToolCallBlock {
   title: string;
   toolKind?: string;
   status: 'pending' | 'in_progress' | 'completed' | 'failed';
+  startedAt?: number;
+  endedAt?: number;
   rawInput?: unknown;
   rawOutput?: unknown;
   content?: string;
@@ -174,6 +188,16 @@ export interface TouchedFile {
 
 export type SessionScope = 'chat' | 'project';
 
+export interface AcpAvailableCommand {
+  name: string;
+  description?: string;
+}
+
+export interface ContextUsage {
+  used: number;
+  size: number;
+}
+
 export interface ChatSession {
   id: string;
   title: string;
@@ -185,6 +209,8 @@ export interface ChatSession {
   pinned?: boolean;
   pinListIds?: string[];
   touchedFiles?: TouchedFile[];
+  availableCommands?: AcpAvailableCommand[];
+  contextUsage?: ContextUsage;
   lastTurnDurationMs?: number;
   currentModeId?: string;
   availableModes: AcpModeOption[];
