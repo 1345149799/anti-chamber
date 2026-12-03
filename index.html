@@ -3,16 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Anti-Chamber — Antigravity ACP UI</title>
+    <title>Anti-Chamber — OpenChamber UI for Antigravity</title>
     <script>
       (function () {
         try {
-          var mode = localStorage.getItem('antichamber.theme') || 'system';
+          var mode = localStorage.getItem('antichamber.themeMode') || 'system';
           var isDark =
             mode === 'dark' ||
             (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.classList.toggle('dark', isDark);
           document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+          var bg = localStorage.getItem('antichamber.bg');
+          var fg = localStorage.getItem('antichamber.fg');
+          if (bg) document.documentElement.style.setProperty('--background', bg);
+          if (fg) document.documentElement.style.setProperty('--foreground', fg);
         } catch {}
       })();
     </script>

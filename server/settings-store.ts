@@ -2,12 +2,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AppSettings, ChatSession } from '../src/types.js';
+import { DEFAULT_SIDEBAR_SECTIONS } from '../src/lib/sidebarSections.js';
 
 const CONFIG_DIR = path.join(os.homedir(), '.config', 'anti-chamber');
 const SETTINGS_FILE = path.join(CONFIG_DIR, 'settings.json');
 const SESSIONS_FILE = path.join(CONFIG_DIR, 'sessions.json');
 
-const WORKSPACE_COLORS = ['#195ce3', '#12a594', '#8e4ec6', '#30a46c', '#da7c47', '#d6a312'];
+export const WORKSPACE_COLORS = ['#195ce3', '#12a594', '#8e4ec6', '#30a46c', '#da7c47', '#d6a312'];
 
 export function detectAgyBinary(): string {
   const candidates =
@@ -42,8 +43,20 @@ export function loadSettings(): AppSettings {
   const defaults: AppSettings = {
     agyPath: detectAgyBinary(),
     defaultCwd,
-    theme: 'system',
+    themeMode: 'system',
+    lightThemeId: 'jetbrains-light',
+    darkThemeId: 'openchamber-dark',
+    uiFont: 'noto-sans',
     monoFont: 'Maple Mono NF CN',
+    uiFontWeight: 'balanced',
+    chatWidth: 'normal',
+    compact: true,
+    sidebarWidth: 272,
+    workStatusPanelEnabled: true,
+    workStatusHiddenSections: ['mcp'],
+    sidebarSections: [...DEFAULT_SIDEBAR_SECTIONS],
+    sidebarPinLists: [],
+    hiddenSidebarSections: [],
     workspaces: [
       {
         id: 'ws_default',
@@ -51,6 +64,7 @@ export function loadSettings(): AppSettings {
         path: defaultCwd,
         color: WORKSPACE_COLORS[0],
         addedAt: Date.now(),
+        sidebarCollapsed: false,
       },
     ],
   };
@@ -61,12 +75,31 @@ export function loadSettings(): AppSettings {
   }
 
   try {
-    const raw = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')) as Partial<AppSettings>;
+    const raw = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')) as Partial<AppSettings> & {
+      theme?: AppSettings['themeMode'];
+    };
     return {
       ...defaults,
       ...raw,
+      themeMode: raw.themeMode || raw.theme || defaults.themeMode,
       agyPath: raw.agyPath?.trim() || defaults.agyPath,
-      workspaces: Array.isArray(raw.workspaces) && raw.workspaces.length > 0 ? raw.workspaces : defaults.workspaces,
+      sidebarWidth:
+        typeof raw.sidebarWidth === 'number'
+          ? Math.max(220, Math.min(400, Math.round(raw.sidebarWidth)))
+          : defaults.sidebarWidth,
+      sidebarSections:
+        Array.isArray(raw.sidebarSections) && raw.sidebarSections.length > 0
+          ? raw.sidebarSections
+          : defaults.sidebarSections,
+      sidebarPinLists: Array.isArray(raw.sidebarPinLists) ? raw.sidebarPinLists : defaults.sidebarPinLists,
+      hiddenSidebarSections: Array.isArray(raw.hiddenSidebarSections)
+        ? raw.hiddenSidebarSections
+        : defaults.hiddenSidebarSections,
+      workStatusHiddenSections: Array.isArray(raw.workStatusHiddenSections)
+        ? raw.workStatusHiddenSections
+        : defaults.workStatusHiddenSections,
+      workspaces:
+        Array.isArray(raw.workspaces) && raw.workspaces.length > 0 ? raw.workspaces : defaults.workspaces,
     };
   } catch {
     return defaults;
@@ -91,7 +124,13 @@ export function loadPersistedSessions(): ChatSession[] {
   try {
     const parsed = JSON.parse(fs.readFileSync(SESSIONS_FILE, 'utf8'));
     if (!Array.isArray(parsed)) return [];
-    return parsed.map((s: ChatSession) => ({ ...s, busy: false }));
+    return parsed.map((s: ChatSession) => ({
+      ...s,
+      busy: false,
+      messages: (s.messages || []).filter(
+        (m) => !(m.role === 'assistant' && m.blocks.length === 0 && !m.error)
+      ),
+    }));
   } catch {
     return [];
   }
@@ -99,10 +138,18 @@ export function loadPersistedSessions(): ChatSession[] {
 
 export function savePersistedSessions(sessions: ChatSession[]): void {
   ensureDir();
-  const trimmed = sessions.slice(0, 80).map((s) => ({
+  const trimmed = sessions.slice(0, 100).map((s) => ({
     ...s,
     busy: false,
-    messages: s.messages.map((m) => ({ ...m, streaming: false })),
+    messages: s.messages.map((m) => ({
+      ...m,
+      streaming: false,
+      attachments: m.attachments?.map((a) =>
+        a.kind === 'image' && a.dataUrl && a.dataUrl.length > 200_000
+          ? { ...a, dataUrl: undefined }
+          : a
+      ),
+    })),
   }));
   fs.writeFileSync(SESSIONS_FILE, JSON.stringify(trimmed, null, 2), 'utf8');
 }

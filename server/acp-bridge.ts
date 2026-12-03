@@ -13,7 +13,9 @@ import type {
   MessageBlock,
   PendingPermission,
   PlanEntry,
+  PromptAttachment,
   ToolCallBlock,
+  TouchedFile,
 } from '../src/types.js';
 import { loadPersistedSessions, savePersistedSessions } from './settings-store.js';
 
@@ -94,7 +96,7 @@ export class AcpBridge extends EventEmitter {
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
       savePersistedSessions(this.getSessions());
-    }, 350);
+    }, 300);
   }
 
   private updateStatus(patch: Partial<BridgeStatus>) {
@@ -132,7 +134,7 @@ export class AcpBridge extends EventEmitter {
           .map((l) => l.trim())
           .filter(Boolean);
         if (lines.length === 0) return;
-        const nextTail = [...this.status.stderrTail, ...lines].slice(-30);
+        const nextTail = [...this.status.stderrTail, ...lines].slice(-40);
         this.updateStatus({ stderrTail: nextTail });
       });
 
@@ -165,7 +167,7 @@ export class AcpBridge extends EventEmitter {
           clientInfo: {
             name: 'anti-chamber',
             title: 'Anti-Chamber',
-            version: '0.1.0',
+            version: '0.2.0',
           },
         },
         20000
@@ -262,7 +264,6 @@ export class AcpBridge extends EventEmitter {
       return;
     }
 
-    // Response to our request
     if ('id' in msg && !('method' in msg)) {
       const id = msg.id as number | string;
       const pending = this.pendingRpc.get(id);
@@ -278,13 +279,11 @@ export class AcpBridge extends EventEmitter {
       return;
     }
 
-    // Incoming request from agent (expects response)
     if ('id' in msg && typeof msg.method === 'string') {
       void this.handleAgentRequest(msg.id as number | string, msg.method, (msg.params as Record<string, unknown>) || {});
       return;
     }
 
-    // Notification from agent
     if (typeof msg.method === 'string') {
       this.handleAgentNotification(msg.method, (msg.params as Record<string, unknown>) || {});
     }
@@ -368,6 +367,22 @@ export class AcpBridge extends EventEmitter {
     return true;
   }
 
+  private recordTouchedFile(session: ChatSession, filePath: string | undefined, kind: TouchedFile['kind']) {
+    if (!filePath || !filePath.trim()) return;
+    const list = session.touchedFiles ? [...session.touchedFiles] : [];
+    const idx = list.findIndex((f) => f.path.toLowerCase() === filePath.toLowerCase());
+    if (idx >= 0) {
+      list[idx] = {
+        path: filePath,
+        kind: list[idx].kind === 'edit' || kind === 'edit' ? 'edit' : kind,
+        updatedAt: Date.now(),
+      };
+    } else {
+      list.unshift({ path: filePath, kind, updatedAt: Date.now() });
+    }
+    session.touchedFiles = list.slice(0, 40);
+  }
+
   private handleAgentNotification(method: string, params: Record<string, unknown>) {
     if (method !== 'session/update') return;
     const sessionId = String(params.sessionId || '');
@@ -376,7 +391,6 @@ export class AcpBridge extends EventEmitter {
     if (!session) return;
 
     const kind = String(update.sessionUpdate || update.type || '');
-    const assistant = this.ensureStreamingAssistant(session);
 
     if (kind === 'agent_message_chunk' || kind === 'agent_thought_chunk') {
       const content = update.content as Record<string, unknown> | undefined;
@@ -387,6 +401,7 @@ export class AcpBridge extends EventEmitter {
             ? update.text
             : '';
       if (chunkText) {
+        const assistant = this.ensureStreamingAssistant(session);
         const blockKind = kind === 'agent_thought_chunk' ? 'thought' : 'text';
         const last = assistant.blocks[assistant.blocks.length - 1];
         if (last && last.kind === blockKind) {
@@ -396,6 +411,7 @@ export class AcpBridge extends EventEmitter {
         }
       }
     } else if (kind === 'tool_call' || kind === 'tool_call_update') {
+      const assistant = this.ensureStreamingAssistant(session);
       const toolCallId = String(update.toolCallId || `tc_${Date.now()}`);
       const existing = assistant.blocks.find(
         (b): b is ToolCallBlock => b.kind === 'tool_call' && b.toolCallId === toolCallId
@@ -404,6 +420,18 @@ export class AcpBridge extends EventEmitter {
       const extractedText = this.extractToolContent(update.content);
       const extractedDiff = this.extractToolDiff(update.content);
       const status = this.normalizeToolStatus(update.status);
+      const rawInput = update.rawInput as Record<string, unknown> | undefined;
+      const inferredPath =
+        extractedDiff?.path ||
+        (typeof rawInput?.path === 'string' ? rawInput.path : undefined) ||
+        (typeof rawInput?.Path === 'string' ? rawInput.Path : undefined) ||
+        (typeof rawInput?.file_path === 'string' ? rawInput.file_path : undefined);
+
+      if (inferredPath) {
+        const tKind: TouchedFile['kind'] =
+          extractedDiff || update.kind === 'edit' ? 'edit' : update.kind === 'read' ? 'read' : 'other';
+        this.recordTouchedFile(session, inferredPath, tKind);
+      }
 
       if (existing) {
         if (typeof update.title === 'string' && update.title) existing.title = update.title;
@@ -427,6 +455,7 @@ export class AcpBridge extends EventEmitter {
         });
       }
     } else if (kind === 'plan' && Array.isArray(update.entries)) {
+      const assistant = this.ensureStreamingAssistant(session);
       const entries: PlanEntry[] = (update.entries as Array<Record<string, unknown>>).map((e) => ({
         content: String(e.content || ''),
         priority: typeof e.priority === 'string' ? e.priority : undefined,
@@ -579,6 +608,10 @@ export class AcpBridge extends EventEmitter {
       cwd,
       createdAt: Date.now(),
       updatedAt: Date.now(),
+      archived: false,
+      pinned: false,
+      pinListIds: [],
+      touchedFiles: [],
       currentModeId: modes.currentModeId,
       availableModes: modes.availableModes,
       currentModelId: models.currentModelId,
@@ -589,6 +622,22 @@ export class AcpBridge extends EventEmitter {
     };
 
     this.sessions.set(session.id, session);
+    this.emit('session_updated', session);
+    this.schedulePersist();
+    return session;
+  }
+
+  patchSession(
+    sessionId: string,
+    patch: Partial<Pick<ChatSession, 'title' | 'pinned' | 'pinListIds' | 'archived'>>
+  ): ChatSession | null {
+    const session = this.sessions.get(sessionId);
+    if (!session) return null;
+    if (typeof patch.title === 'string' && patch.title.trim()) session.title = patch.title.trim();
+    if (typeof patch.pinned === 'boolean') session.pinned = patch.pinned;
+    if (Array.isArray(patch.pinListIds)) session.pinListIds = patch.pinListIds;
+    if (typeof patch.archived === 'boolean') session.archived = patch.archived;
+    session.updatedAt = Date.now();
     this.emit('session_updated', session);
     this.schedulePersist();
     return session;
@@ -647,8 +696,8 @@ export class AcpBridge extends EventEmitter {
     return session;
   }
 
-  async sendPrompt(sessionId: string, text: string): Promise<ChatSession> {
-    let session = this.sessions.get(sessionId);
+  async sendPrompt(sessionId: string, text: string, attachments: PromptAttachment[] = []): Promise<ChatSession> {
+    const session = this.sessions.get(sessionId);
     if (!session) {
       throw new Error('会话不存在');
     }
@@ -660,23 +709,50 @@ export class AcpBridge extends EventEmitter {
       id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       role: 'user',
       blocks: [{ kind: 'text', text }],
+      attachments: attachments.length > 0 ? attachments : undefined,
       createdAt: Date.now(),
     };
     session.messages.push(userMsg);
     if (session.title === '新对话' && text.trim()) {
-      session.title = text.trim().replace(/\s+/g, ' ').slice(0, 42);
+      session.title = text.trim().replace(/\s+/g, ' ').slice(0, 48);
     }
     session.busy = true;
     session.updatedAt = Date.now();
     this.emit('session_updated', session);
     this.schedulePersist();
 
+    const promptBlocks: Array<Record<string, unknown>> = [];
+    const fileRefs: string[] = [];
+
+    for (const att of attachments) {
+      if (att.kind === 'image' && att.dataUrl) {
+        const match = /^data:([^;]+);base64,(.+)$/.exec(att.dataUrl);
+        if (match) {
+          promptBlocks.push({
+            type: 'image',
+            mimeType: att.mimeType || match[1],
+            data: match[2],
+          });
+        }
+      } else if (att.kind === 'file' && att.path) {
+        fileRefs.push(att.path);
+        this.recordTouchedFile(session, att.path, 'read');
+      }
+    }
+
+    const combinedText =
+      fileRefs.length > 0
+        ? `[Referenced workspace files:\n${fileRefs.map((p) => `- ${p}`).join('\n')}\n]\n\n${text}`
+        : text;
+    promptBlocks.unshift({ type: 'text', text: combinedText });
+
+    const startedAt = Date.now();
     try {
       await this.sendRequest(
         'session/prompt',
         {
           sessionId,
-          prompt: [{ type: 'text', text }],
+          prompt: promptBlocks,
         },
         0
       );
@@ -684,11 +760,13 @@ export class AcpBridge extends EventEmitter {
       const assistant = this.ensureStreamingAssistant(session);
       assistant.error = err instanceof Error ? err.message : String(err);
     } finally {
+      const durationMs = Date.now() - startedAt;
       session.busy = false;
+      session.lastTurnDurationMs = durationMs;
       const last = session.messages[session.messages.length - 1];
       if (last && last.role === 'assistant') {
         last.streaming = false;
-        // Mark any still-running tools as completed if prompt ended cleanly without error
+        last.durationMs = durationMs;
         if (!last.error) {
           last.blocks = last.blocks.map((b: MessageBlock) =>
             b.kind === 'tool_call' && b.status === 'in_progress' ? { ...b, status: 'completed' } : b

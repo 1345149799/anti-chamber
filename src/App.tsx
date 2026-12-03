@@ -1,47 +1,108 @@
 import { useEffect } from 'react';
-import { X } from 'lucide-react';
+import { AnimatePresence } from 'framer-motion';
+import { Toaster } from 'sonner';
+import { CommandPalette } from './components/CommandPalette';
 import { Composer } from './components/Composer';
+import { PlaceholderSurface } from './components/layout/PlaceholderSurface';
+import { WorkStatusPanel } from './components/layout/WorkStatusPanel';
 import { MessageList } from './components/MessageList';
 import { SettingsModal } from './components/SettingsModal';
 import { Sidebar } from './components/Sidebar';
+import { SidebarSectionModal } from './components/sidebar/SidebarSectionModal';
 import { TopBar } from './components/TopBar';
 import { useChamberStore } from './store/useChamberStore';
 
 export default function App() {
-  const { init, sidebarOpen, toastError, clearError } = useChamberStore();
+  const {
+    init,
+    sidebarOpen,
+    workStatusOpen,
+    activeSurfaceTab,
+    commandPaletteOpen,
+    settingsOpen,
+    setSidebarOpen,
+    setWorkStatusOpen,
+    setCommandPaletteOpen,
+    openSettings,
+    setSettingsOpen,
+  } = useChamberStore();
 
   useEffect(() => {
     init();
   }, [init]);
 
+  // Global OpenChamber keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen(!commandPaletteOpen);
+      } else if (mod && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setSidebarOpen(!sidebarOpen);
+      } else if (mod && e.key.toLowerCase() === 'j') {
+        e.preventDefault();
+        setWorkStatusOpen(!workStatusOpen);
+      } else if (mod && e.key === ',') {
+        e.preventDefault();
+        if (settingsOpen) setSettingsOpen(false);
+        else openSettings('appearance');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    commandPaletteOpen,
+    sidebarOpen,
+    workStatusOpen,
+    settingsOpen,
+    setCommandPaletteOpen,
+    setSidebarOpen,
+    setWorkStatusOpen,
+    openSettings,
+    setSettingsOpen,
+  ]);
+
   return (
-    <div className="flex h-full w-full overflow-hidden" style={{ backgroundColor: 'var(--bg)' }}>
-      {sidebarOpen && <Sidebar />}
+    <div className="flex h-full w-full overflow-hidden" style={{ backgroundColor: 'var(--background)' }}>
+      <AnimatePresence initial={false}>{sidebarOpen && <Sidebar />}</AnimatePresence>
 
       <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopBar />
 
-        {toastError && (
-          <div
-            className="mx-4 mt-2 flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs sm:mx-6"
-            style={{
-              backgroundColor: 'var(--status-error-bg)',
-              borderColor: 'var(--status-error)',
-              color: 'var(--status-error)',
-            }}
-          >
-            <span className="truncate">{toastError}</span>
-            <button type="button" onClick={clearError} className="shrink-0 p-0.5 hover:opacity-75">
-              <X className="h-3.5 w-3.5" />
-            </button>
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            {activeSurfaceTab === 'chat' ? (
+              <>
+                <MessageList />
+                <Composer />
+              </>
+            ) : (
+              <PlaceholderSurface tab={activeSurfaceTab} />
+            )}
           </div>
-        )}
 
-        <MessageList />
-        <Composer />
+          <WorkStatusPanel />
+        </div>
       </main>
 
+      <CommandPalette />
       <SettingsModal />
+      <SidebarSectionModal />
+
+      <Toaster
+        position="bottom-right"
+        toastOptions={{
+          style: {
+            background: 'var(--popover)',
+            color: 'var(--foreground)',
+            border: '1px solid var(--oc-edge)',
+            boxShadow: 'var(--oc-elevation-floating)',
+            fontSize: '12.5px',
+          },
+        }}
+      />
     </div>
   );
 }

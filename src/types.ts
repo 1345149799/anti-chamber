@@ -1,4 +1,35 @@
-export type ThemePreference = 'system' | 'light' | 'dark';
+export type ThemeMode = 'system' | 'light' | 'dark';
+export type UiFontWeight = 'regular' | 'balanced' | 'medium';
+export type WorkspaceSurfaceTab = 'chat' | 'files' | 'diff' | 'terminal' | 'worktrees' | 'browser' | 'pages';
+
+export type BuiltinSidebarSectionId = 'pages' | 'chats' | 'pinned' | 'work' | 'projects';
+
+export interface SidebarSectionFilter {
+  states: Array<'running' | 'needs-answer'>;
+  pins: string[];
+  projectIds: string[];
+  activity: 'any' | 'today' | 'week';
+  text: string[];
+}
+
+export interface CustomSidebarSection {
+  kind: 'custom';
+  id: string;
+  name: string;
+  grouping: 'time' | 'project';
+  filter: SidebarSectionFilter;
+  claims: boolean;
+  hideWhenEmpty: boolean;
+}
+
+export type SidebarSectionEntry =
+  | { kind: 'builtin'; id: BuiltinSidebarSectionId }
+  | CustomSidebarSection;
+
+export interface SidebarPinList {
+  id: string;
+  name: string;
+}
 
 export interface WorkspaceEntry {
   id: string;
@@ -6,13 +37,28 @@ export interface WorkspaceEntry {
   path: string;
   color: string;
   addedAt: number;
+  sidebarCollapsed?: boolean;
 }
+
+export type WorkStatusSectionId = 'status' | 'tasks' | 'activity' | 'files' | 'subagents' | 'mcp';
 
 export interface AppSettings {
   agyPath: string;
   defaultCwd: string;
-  theme: ThemePreference;
+  themeMode: ThemeMode;
+  lightThemeId: string;
+  darkThemeId: string;
+  uiFont: string;
   monoFont: string;
+  uiFontWeight: UiFontWeight;
+  chatWidth: 'normal' | 'wider';
+  compact: boolean;
+  sidebarWidth: number;
+  workStatusPanelEnabled: boolean;
+  workStatusHiddenSections: WorkStatusSectionId[];
+  sidebarSections: SidebarSectionEntry[];
+  sidebarPinLists: SidebarPinList[];
+  hiddenSidebarSections: string[];
   workspaces: WorkspaceEntry[];
 }
 
@@ -41,6 +87,15 @@ export interface AcpConfigOption {
   category?: string;
   currentValue?: string;
   options?: AcpConfigOptionValue[];
+}
+
+export interface PromptAttachment {
+  id: string;
+  kind: 'file' | 'image';
+  name: string;
+  path?: string;
+  mimeType?: string;
+  dataUrl?: string;
 }
 
 export interface ToolCallDiff {
@@ -88,7 +143,9 @@ export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
   blocks: MessageBlock[];
+  attachments?: PromptAttachment[];
   createdAt: number;
+  durationMs?: number;
   streaming?: boolean;
   error?: string;
 }
@@ -109,12 +166,23 @@ export interface PendingPermission {
   options: PermissionOption[];
 }
 
+export interface TouchedFile {
+  path: string;
+  kind: 'read' | 'edit' | 'other';
+  updatedAt: number;
+}
+
 export interface ChatSession {
   id: string;
   title: string;
   cwd: string;
   createdAt: number;
   updatedAt: number;
+  archived?: boolean;
+  pinned?: boolean;
+  pinListIds?: string[];
+  touchedFiles?: TouchedFile[];
+  lastTurnDurationMs?: number;
   currentModeId?: string;
   availableModes: AcpModeOption[];
   currentModelId?: string;
@@ -132,6 +200,13 @@ export interface BridgeStatus {
   authMethods?: Array<{ id: string; name: string; description?: string }>;
   error?: string;
   stderrTail: string[];
+}
+
+export interface WorkspaceFileMatch {
+  name: string;
+  relativePath: string;
+  absolutePath: string;
+  isDir: boolean;
 }
 
 export type ServerWsEvent =

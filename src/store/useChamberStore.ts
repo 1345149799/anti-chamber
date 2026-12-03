@@ -1,12 +1,35 @@
+import { toast } from 'sonner';
 import { create } from 'zustand';
+import { applyOpenChamberTheme } from '../lib/theme/applyTheme';
+import { createPinListId, createSectionId } from '../lib/sidebarSections';
 import type {
   AppSettings,
   BridgeStatus,
   ChatSession,
+  CustomSidebarSection,
   PendingPermission,
+  PromptAttachment,
   ServerWsEvent,
-  ThemePreference,
+  SidebarSectionEntry,
+  ThemeMode,
+  WorkStatusSectionId,
+  WorkspaceFileMatch,
+  WorkspaceSurfaceTab,
 } from '../types';
+
+export type SettingsTabId =
+  | 'appearance'
+  | 'sidebar'
+  | 'work-status'
+  | 'acp'
+  | 'shortcuts'
+  | 'providers'
+  | 'agents'
+  | 'skills'
+  | 'mcp'
+  | 'git'
+  | 'remote'
+  | 'extensions';
 
 interface ChamberState {
   wsConnected: boolean;
@@ -14,50 +37,88 @@ interface ChamberState {
   settings: AppSettings | null;
   sessions: ChatSession[];
   activeSessionId: string | null;
+  openTabIds: string[];
   activeWorkspacePath: string | null;
+  activeSurfaceTab: WorkspaceSurfaceTab;
   pendingPermissions: PendingPermission[];
-  settingsOpen: boolean;
+
   sidebarOpen: boolean;
-  toastError: string | null;
+  collapsedSections: Record<string, boolean>;
+  showArchived: boolean;
+
+  workStatusOpen: boolean;
+  workStatusExpanded: Record<string, boolean>;
+
+  commandPaletteOpen: boolean;
+  settingsOpen: boolean;
+  settingsTab: SettingsTabId;
+  sectionModalOpen: boolean;
+  editingSection: CustomSidebarSection | null;
 
   init: () => void;
   setActiveSession: (id: string | null) => void;
+  closeSessionTab: (id: string) => void;
   setActiveWorkspacePath: (cwd: string | null) => void;
-  setSettingsOpen: (open: boolean) => void;
+  setActiveSurfaceTab: (tab: WorkspaceSurfaceTab) => void;
   setSidebarOpen: (open: boolean) => void;
-  clearError: () => void;
+  toggleSectionCollapsed: (sectionId: string) => void;
+  setShowArchived: (show: boolean) => void;
+
+  setWorkStatusOpen: (open: boolean) => void;
+  toggleWorkStatusExpanded: (id: string) => void;
+  toggleWorkStatusSectionHidden: (id: WorkStatusSectionId) => Promise<void>;
+
+  setCommandPaletteOpen: (open: boolean) => void;
+  openSettings: (tab?: SettingsTabId) => void;
+  setSettingsOpen: (open: boolean) => void;
+  setSettingsTab: (tab: SettingsTabId) => void;
+  openSectionModal: (section?: CustomSidebarSection | null) => void;
+  closeSectionModal: () => void;
 
   connectAcp: () => Promise<void>;
   disconnectAcp: () => Promise<void>;
   createSession: (cwd?: string) => Promise<ChatSession | null>;
+  patchSession: (
+    id: string,
+    patch: Partial<Pick<ChatSession, 'title' | 'pinned' | 'pinListIds' | 'archived'>>
+  ) => Promise<void>;
   deleteSession: (id: string) => Promise<void>;
-  sendPrompt: (text: string) => Promise<void>;
+  sendPrompt: (text: string, attachments?: PromptAttachment[]) => Promise<void>;
   cancelPrompt: () => Promise<void>;
   setMode: (modeId: string) => Promise<void>;
   setModel: (modelId: string) => Promise<void>;
   setConfigOption: (configId: string, value: string) => Promise<void>;
   resolvePermission: (requestId: string, optionId: string | null) => Promise<void>;
+
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
-  addWorkspace: (dirPath: string, name?: string) => Promise<void>;
+  setThemeMode: (mode: ThemeMode) => void;
+  addWorkspace: (dirPath: string, name?: string, color?: string) => Promise<void>;
+  updateWorkspace: (id: string, patch: { name?: string; color?: string; sidebarCollapsed?: boolean }) => Promise<void>;
   removeWorkspace: (id: string) => Promise<void>;
-  setTheme: (theme: ThemePreference) => void;
+
+  reorderSidebarSections: (sections: SidebarSectionEntry[]) => Promise<void>;
+  saveCustomSection: (section: Omit<CustomSidebarSection, 'id' | 'kind'> & { id?: string }) => Promise<void>;
+  deleteCustomSection: (sectionId: string) => Promise<void>;
+  addPinList: (name: string) => Promise<string | null>;
+
+  searchFiles: (query: string) => Promise<WorkspaceFileMatch[]>;
 }
 
 let wsInstance: WebSocket | null = null;
 let reconnectTimer: number | null = null;
 let initialized = false;
 
-function applyThemeToDom(theme: ThemePreference) {
-  try {
-    localStorage.setItem('antichamber.theme', theme);
-  } catch {
-    // ignore
-  }
-  const isDark =
-    theme === 'dark' ||
-    (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.classList.toggle('dark', isDark);
-  document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+function syncTheme(settings: AppSettings) {
+  applyOpenChamberTheme({
+    themeMode: settings.themeMode,
+    lightThemeId: settings.lightThemeId,
+    darkThemeId: settings.darkThemeId,
+    uiFont: settings.uiFont,
+    monoFont: settings.monoFont,
+    uiFontWeight: settings.uiFontWeight,
+    chatWidth: settings.chatWidth,
+    compact: settings.compact,
+  });
 }
 
 export const useChamberStore = create<ChamberState>((set, get) => ({
@@ -66,11 +127,30 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
   settings: null,
   sessions: [],
   activeSessionId: null,
+  openTabIds: [],
   activeWorkspacePath: null,
+  activeSurfaceTab: 'chat',
   pendingPermissions: [],
-  settingsOpen: false,
+
   sidebarOpen: true,
-  toastError: null,
+  collapsedSections: {},
+  showArchived: false,
+
+  workStatusOpen: true,
+  workStatusExpanded: {
+    status: true,
+    tasks: true,
+    activity: true,
+    files: true,
+    subagents: false,
+    mcp: false,
+  },
+
+  commandPaletteOpen: false,
+  settingsOpen: false,
+  settingsTab: 'appearance',
+  sectionModalOpen: false,
+  editingSection: null,
 
   init: () => {
     if (initialized) return;
@@ -82,9 +162,7 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
       const ws = new WebSocket(url);
       wsInstance = ws;
 
-      ws.onopen = () => {
-        set({ wsConnected: true });
-      };
+      ws.onopen = () => set({ wsConnected: true });
 
       ws.onclose = () => {
         set({ wsConnected: false });
@@ -99,25 +177,27 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
           if (event.type === 'status') {
             set({ status: event.status });
           } else if (event.type === 'settings') {
-            applyThemeToDom(event.settings.theme);
-            if (event.settings.monoFont) {
-              document.documentElement.style.setProperty(
-                '--font-mono',
-                `"${event.settings.monoFont}", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`
-              );
-            }
+            syncTheme(event.settings);
             set((s) => ({
               settings: event.settings,
-              activeWorkspacePath: s.activeWorkspacePath || event.settings.workspaces[0]?.path || event.settings.defaultCwd,
+              workStatusOpen: s.settings === null ? event.settings.workStatusPanelEnabled : s.workStatusOpen,
+              activeWorkspacePath:
+                s.activeWorkspacePath || event.settings.workspaces[0]?.path || event.settings.defaultCwd,
             }));
           } else if (event.type === 'sessions') {
-            set((s) => ({
-              sessions: event.sessions,
-              activeSessionId:
+            set((s) => {
+              const active =
                 s.activeSessionId && event.sessions.some((x) => x.id === s.activeSessionId)
                   ? s.activeSessionId
-                  : event.sessions[0]?.id ?? null,
-            }));
+                  : event.sessions.find((x) => !x.archived)?.id ?? null;
+              const openTabIds =
+                s.openTabIds.length > 0
+                  ? s.openTabIds.filter((id) => event.sessions.some((x) => x.id === id))
+                  : active
+                    ? [active]
+                    : [];
+              return { sessions: event.sessions, activeSessionId: active, openTabIds };
+            });
           } else if (event.type === 'session_updated') {
             set((s) => {
               const idx = s.sessions.findIndex((x) => x.id === event.session.id);
@@ -131,10 +211,14 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
           } else if (event.type === 'session_deleted') {
             set((s) => {
               const next = s.sessions.filter((x) => x.id !== event.sessionId);
+              const openTabIds = s.openTabIds.filter((id) => id !== event.sessionId);
               return {
                 sessions: next,
+                openTabIds,
                 activeSessionId:
-                  s.activeSessionId === event.sessionId ? next[0]?.id ?? null : s.activeSessionId,
+                  s.activeSessionId === event.sessionId
+                    ? openTabIds[0] ?? next.find((x) => !x.archived)?.id ?? null
+                    : s.activeSessionId,
               };
             });
           } else if (event.type === 'permission_request') {
@@ -144,44 +228,98 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
                 event.permission,
               ],
             }));
+            toast.warning(`等待权限确认：${event.permission.title}`);
           } else if (event.type === 'permission_resolved') {
             set((s) => ({
               pendingPermissions: s.pendingPermissions.filter((p) => p.requestId !== event.requestId),
             }));
           } else if (event.type === 'error') {
-            set({ toastError: event.message });
+            toast.error(event.message);
           }
         } catch {
-          // ignore malformed event
+          // ignore malformed payload
         }
       };
     };
 
     connectWs();
 
-    // React to OS theme changes when in system mode
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     mq.addEventListener('change', () => {
-      const theme = get().settings?.theme || 'system';
-      if (theme === 'system') applyThemeToDom('system');
+      const current = get().settings;
+      if (current && current.themeMode === 'system') {
+        syncTheme(current);
+      }
     });
   },
 
-  setActiveSession: (id) => set({ activeSessionId: id }),
+  setActiveSession: (id) =>
+    set((s) => ({
+      activeSessionId: id,
+      activeSurfaceTab: 'chat',
+      openTabIds: id
+        ? s.openTabIds.includes(id)
+          ? s.openTabIds
+          : [...s.openTabIds, id].slice(-8)
+        : s.openTabIds,
+    })),
+
+  closeSessionTab: (id) =>
+    set((s) => {
+      const nextTabs = s.openTabIds.filter((tid) => tid !== id);
+      const nextActive = s.activeSessionId === id ? nextTabs[nextTabs.length - 1] ?? null : s.activeSessionId;
+      return { openTabIds: nextTabs, activeSessionId: nextActive };
+    }),
+
   setActiveWorkspacePath: (cwd) => set({ activeWorkspacePath: cwd }),
-  setSettingsOpen: (open) => set({ settingsOpen: open }),
+  setActiveSurfaceTab: (tab) => set({ activeSurfaceTab: tab }),
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
-  clearError: () => set({ toastError: null }),
+  toggleSectionCollapsed: (sectionId) =>
+    set((s) => ({
+      collapsedSections: { ...s.collapsedSections, [sectionId]: !s.collapsedSections[sectionId] },
+    })),
+  setShowArchived: (show) => set({ showArchived: show }),
+
+  setWorkStatusOpen: (open) => set({ workStatusOpen: open }),
+  toggleWorkStatusExpanded: (id) =>
+    set((s) => ({
+      workStatusExpanded: { ...s.workStatusExpanded, [id]: !(s.workStatusExpanded[id] ?? true) },
+    })),
+
+  toggleWorkStatusSectionHidden: async (id) => {
+    const current = get().settings;
+    if (!current) return;
+    const exists = current.workStatusHiddenSections.includes(id);
+    const next = exists
+      ? current.workStatusHiddenSections.filter((x) => x !== id)
+      : [...current.workStatusHiddenSections, id];
+    await get().updateSettings({ workStatusHiddenSections: next });
+  },
+
+  setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
+  openSettings: (tab) =>
+    set((s) => ({
+      settingsOpen: true,
+      settingsTab: tab || s.settingsTab,
+    })),
+  setSettingsOpen: (open) => set({ settingsOpen: open }),
+  setSettingsTab: (tab) => set({ settingsTab: tab }),
+  openSectionModal: (section = null) => set({ sectionModalOpen: true, editingSection: section }),
+  closeSectionModal: () => set({ sectionModalOpen: false, editingSection: null }),
 
   connectAcp: async () => {
-    set({ toastError: null });
     const res = await fetch('/api/acp/connect', { method: 'POST' });
     const data = await res.json();
-    if (!res.ok) set({ toastError: data.error || '连接 agy acp 失败' });
+    if (!res.ok) {
+      toast.error(data.error || '连接 agy acp 失败');
+    } else {
+      toast.success('已连接到 Antigravity ACP');
+    }
   },
 
   disconnectAcp: async () => {
     await fetch('/api/acp/disconnect', { method: 'POST' });
+    toast.info('已断开 ACP 连接');
   },
 
   createSession: async (cwd) => {
@@ -193,22 +331,37 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
     });
     const data = await res.json();
     if (!res.ok) {
-      set({ toastError: data.error || '创建会话失败' });
+      toast.error(data.error || '创建会话失败');
       return null;
     }
     const session = data.session as ChatSession;
     set((s) => ({
       activeSessionId: session.id,
+      activeSurfaceTab: 'chat',
+      openTabIds: [...s.openTabIds.filter((id) => id !== session.id), session.id].slice(-8),
       sessions: [session, ...s.sessions.filter((x) => x.id !== session.id)],
     }));
     return session;
   },
 
-  deleteSession: async (id) => {
-    await fetch(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  patchSession: async (id, patch) => {
+    const res = await fetch(`/api/sessions/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      toast.error(data.error || '更新会话失败');
+    }
   },
 
-  sendPrompt: async (text) => {
+  deleteSession: async (id) => {
+    await fetch(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    toast.success('已删除会话');
+  },
+
+  sendPrompt: async (text, attachments = []) => {
     let sessionId = get().activeSessionId;
     if (!sessionId) {
       const created = await get().createSession();
@@ -218,11 +371,11 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
     const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/prompt`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, attachments }),
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      set({ toastError: data.error || '发送失败' });
+      toast.error(data.error || '发送失败');
     }
   },
 
@@ -230,6 +383,7 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
     const sessionId = get().activeSessionId;
     if (!sessionId) return;
     await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/cancel`, { method: 'POST' });
+    toast.info('已请求停止生成');
   },
 
   setMode: async (modeId) => {
@@ -242,7 +396,7 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      set({ toastError: data.error || '切换模式失败' });
+      toast.error(data.error || '切换模式失败');
     }
   },
 
@@ -256,7 +410,7 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      set({ toastError: data.error || '切换模型失败' });
+      toast.error(data.error || '切换模型失败');
     }
   },
 
@@ -270,7 +424,7 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      set({ toastError: data.error || '更新配置失败' });
+      toast.error(data.error || '更新配置失败');
     }
   },
 
@@ -283,6 +437,12 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
   },
 
   updateSettings: async (patch) => {
+    const current = get().settings;
+    if (current) {
+      const optimistic = { ...current, ...patch };
+      syncTheme(optimistic);
+      set({ settings: optimistic });
+    }
     const res = await fetch('/api/settings', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -290,23 +450,38 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
     });
     const data = await res.json();
     if (res.ok && data.settings) {
-      applyThemeToDom(data.settings.theme);
+      syncTheme(data.settings);
       set({ settings: data.settings });
     }
   },
 
-  addWorkspace: async (dirPath, name) => {
+  setThemeMode: (mode) => {
+    void get().updateSettings({ themeMode: mode });
+  },
+
+  addWorkspace: async (dirPath, name, color) => {
     const res = await fetch('/api/workspaces', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: dirPath, name }),
+      body: JSON.stringify({ path: dirPath, name, color }),
     });
     const data = await res.json();
     if (res.ok && data.workspace) {
       set({ activeWorkspacePath: data.workspace.path, settings: data.settings });
+      toast.success(`已添加项目：${data.workspace.name}`);
     } else {
-      set({ toastError: data.error || '添加项目目录失败' });
+      toast.error(data.error || '添加项目目录失败');
     }
+  },
+
+  updateWorkspace: async (id, patch) => {
+    const res = await fetch(`/api/workspaces/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    const data = await res.json();
+    if (res.ok && data.settings) set({ settings: data.settings });
   },
 
   removeWorkspace: async (id) => {
@@ -314,11 +489,70 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
     const data = await res.json();
     if (res.ok && data.settings) {
       set({ settings: data.settings });
+      toast.success('已移除项目目录');
     }
   },
 
-  setTheme: (theme) => {
-    applyThemeToDom(theme);
-    void get().updateSettings({ theme });
+  reorderSidebarSections: async (sections) => {
+    await get().updateSettings({ sidebarSections: sections });
+  },
+
+  saveCustomSection: async (input) => {
+    const current = get().settings;
+    if (!current) return;
+    const sections = [...current.sidebarSections];
+    if (input.id) {
+      const idx = sections.findIndex((s) => s.kind === 'custom' && s.id === input.id);
+      if (idx >= 0) {
+        sections[idx] = { kind: 'custom', id: input.id, ...input };
+      }
+    } else {
+      const newSec: CustomSidebarSection = {
+        kind: 'custom',
+        id: createSectionId(),
+        name: input.name,
+        grouping: input.grouping,
+        filter: input.filter,
+        claims: input.claims,
+        hideWhenEmpty: input.hideWhenEmpty,
+      };
+      const pinnedIdx = sections.findIndex((s) => s.kind === 'builtin' && s.id === 'pinned');
+      sections.splice(pinnedIdx >= 0 ? pinnedIdx + 1 : sections.length, 0, newSec);
+    }
+    await get().updateSettings({ sidebarSections: sections });
+    toast.success(input.id ? '已更新自定义分组' : `已创建分组「${input.name}」`);
+  },
+
+  deleteCustomSection: async (sectionId) => {
+    const current = get().settings;
+    if (!current) return;
+    await get().updateSettings({
+      sidebarSections: current.sidebarSections.filter((s) => !(s.kind === 'custom' && s.id === sectionId)),
+    });
+    toast.success('已删除自定义分组');
+  },
+
+  addPinList: async (name) => {
+    const current = get().settings;
+    const trimmed = name.trim();
+    if (!current || !trimmed) return null;
+    const id = createPinListId();
+    await get().updateSettings({
+      sidebarPinLists: [...current.sidebarPinLists, { id, name: trimmed }],
+    });
+    return id;
+  },
+
+  searchFiles: async (query) => {
+    const cwd =
+      get().sessions.find((s) => s.id === get().activeSessionId)?.cwd ||
+      get().activeWorkspacePath ||
+      get().settings?.defaultCwd ||
+      '';
+    const params = new URLSearchParams({ cwd, q: query });
+    const res = await fetch(`/api/files/search?${params.toString()}`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data.files) ? (data.files as WorkspaceFileMatch[]) : [];
   },
 }));
