@@ -111,10 +111,10 @@ function SortableSectionWrapper({
               {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
             </span>
           </span>
-          <span className="oc-group-label truncate text-[12px] font-medium tracking-wide">{title}</span>
+          <span className="oc-group-label truncate text-[13px] font-semibold tracking-tight">{title}</span>
           {typeof count === 'number' && count > 0 && (
             <span
-              className="rounded px-1 font-mono text-[10.5px] tabular-nums"
+              className="rounded px-1 font-mono text-[11px] tabular-nums"
               style={{ color: 'var(--muted-foreground)' }}
             >
               {count}
@@ -454,7 +454,7 @@ export function Sidebar() {
                       <button
                         type="button"
                         onClick={() => setActiveSurfaceTab('pages')}
-                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] transition-colors hover:bg-[var(--interactive-hover)]"
+                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-[var(--interactive-hover)]"
                         style={{ color: 'var(--fg-secondary)' }}
                       >
                         <BookOpen className="h-3.5 w-3.5 opacity-70" />
@@ -469,7 +469,7 @@ export function Sidebar() {
                       <button
                         type="button"
                         onClick={() => toast.info('Walkthrough 引导视图将在后续版本接入')}
-                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] transition-colors hover:bg-[var(--interactive-hover)]"
+                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-[var(--interactive-hover)]"
                         style={{ color: 'var(--fg-secondary)' }}
                       >
                         <Compass className="h-3.5 w-3.5 opacity-70" />
@@ -629,7 +629,7 @@ export function Sidebar() {
                               style={{ backgroundColor: ws.color }}
                             />
                             <span
-                              className="min-w-0 flex-1 truncate font-medium"
+                              className="min-w-0 flex-1 truncate text-[13px] font-medium"
                               style={{ color: selected ? 'var(--foreground)' : 'var(--fg-secondary)' }}
                             >
                               {ws.name}

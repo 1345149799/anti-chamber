@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { FRAMER_POPUP_TRANSITION } from '../lib/motion/springs';
 import { useChamberStore } from '../store/useChamberStore';
 import type { PromptAttachment, WorkspaceFileMatch } from '../types';
+import { ComposerSelect } from './chat/ComposerSelect';
 
 export function Composer() {
   const {
@@ -351,47 +352,33 @@ export function Composer() {
                   <>
                     {/* Legacy Mode selector (only if not duplicated in configOptions) */}
                     {activeSession && !hasCfgMode && activeSession.availableModes.length > 0 && (
-                      <select
-                        value={activeSession.currentModeId || ''}
-                        onChange={(e) => void setMode(e.target.value)}
-                        className="rounded-md border px-2 py-1 text-[11.5px] outline-none"
-                        style={{
-                          backgroundColor: 'var(--background)',
-                          borderColor: 'var(--divider)',
-                          color: 'var(--fg-secondary)',
-                        }}
+                      <ComposerSelect
                         title="运行模式"
-                      >
-                        {activeSession.availableModes.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name}
-                          </option>
-                        ))}
-                      </select>
+                        value={activeSession.currentModeId || activeSession.availableModes[0].id}
+                        options={activeSession.availableModes.map((m) => ({
+                          value: m.id,
+                          label: m.name,
+                          description: m.description,
+                        }))}
+                        onChange={(v) => void setMode(v)}
+                      />
                     )}
 
                     {/* Legacy Model selector (only if not duplicated in configOptions) */}
                     {activeSession && !hasCfgModel && activeSession.availableModels.length > 0 && (
-                      <select
-                        value={activeSession.currentModelId || ''}
-                        onChange={(e) => void setModel(e.target.value)}
-                        className="max-w-[190px] truncate rounded-md border px-2 py-1 text-[11.5px] outline-none"
-                        style={{
-                          backgroundColor: 'var(--background)',
-                          borderColor: 'var(--divider)',
-                          color: 'var(--fg-secondary)',
-                        }}
+                      <ComposerSelect
                         title="模型"
-                      >
-                        {activeSession.availableModels.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name}
-                          </option>
-                        ))}
-                      </select>
+                        value={activeSession.currentModelId || activeSession.availableModels[0].id}
+                        options={activeSession.availableModels.map((m) => ({
+                          value: m.id,
+                          label: m.name,
+                          description: m.description,
+                        }))}
+                        onChange={(v) => void setModel(v)}
+                      />
                     )}
 
-                    {/* Deduplicated ACP config options (Model / Thinking Level / Mode) */}
+                    {/* Deduplicated ACP config options (Model / Thinking Level / Mode) with Framer Motion popovers */}
                     {cfgList.map((cfg) => {
                       const compactLabel =
                         cfg.category === 'model' ||
@@ -399,24 +386,18 @@ export function Composer() {
                         cfg.category === 'mode' ||
                         cfg.id === 'mode';
                       return (
-                        <select
+                        <ComposerSelect
                           key={cfg.id}
-                          value={cfg.currentValue || ''}
-                          onChange={(e) => void setConfigOption(cfg.id, e.target.value)}
-                          className="max-w-[185px] truncate rounded-md border px-2 py-1 text-[11.5px] outline-none"
-                          style={{
-                            backgroundColor: 'var(--background)',
-                            borderColor: 'var(--divider)',
-                            color: 'var(--fg-secondary)',
-                          }}
-                          title={cfg.description || cfg.name}
-                        >
-                          {cfg.options!.map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                              {compactLabel ? opt.name : `${cfg.name}: ${opt.name}`}
-                            </option>
-                          ))}
-                        </select>
+                          title={cfg.name}
+                          prefix={compactLabel ? undefined : cfg.name}
+                          value={cfg.currentValue || cfg.options![0].value}
+                          options={cfg.options!.map((opt) => ({
+                            value: opt.value,
+                            label: opt.name,
+                            description: opt.description,
+                          }))}
+                          onChange={(v) => void setConfigOption(cfg.id, v)}
+                        />
                       );
                     })}
                   </>

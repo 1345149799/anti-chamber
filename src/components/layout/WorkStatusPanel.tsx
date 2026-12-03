@@ -1,4 +1,4 @@
-// Ported & adapted from btriapitsyn/openchamber (MIT License) — WorkStatusPanel.tsx & WorkStatusPrimitives.tsx
+// Ported from btriapitsyn/openchamber (MIT License) — WorkStatusPanel.tsx (auto-sizing floating card)
 
 import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -18,14 +18,19 @@ import {
   ShieldAlert,
   SlidersHorizontal,
   Wrench,
+  X,
   XCircle,
 } from 'lucide-react';
-import { FRAMER_EXIT_TRANSITION, FRAMER_LAYOUT_TRANSITION, FRAMER_POPUP_TRANSITION } from '../../lib/motion/springs';
+import {
+  FRAMER_EXIT_TRANSITION,
+  FRAMER_LAYOUT_TRANSITION,
+  FRAMER_POPUP_TRANSITION,
+} from '../../lib/motion/springs';
 import { useChamberStore } from '../../store/useChamberStore';
 import type { PlanBlock, ToolCallBlock, WorkStatusSectionId } from '../../types';
 
 const ALL_WORK_SECTIONS: Array<{ id: WorkStatusSectionId; label: string }> = [
-  { id: 'status', label: '会话状态' },
+  { id: 'status', label: '工作状态' },
   { id: 'tasks', label: '执行计划' },
   { id: 'activity', label: '工具活动' },
   { id: 'files', label: '涉及文件' },
@@ -63,7 +68,7 @@ function WorkStatusSection({
   children,
 }: CollapsibleSectionProps) {
   return (
-    <section className="flex flex-col [&:not(:first-child)]:mt-4">
+    <section className="flex flex-col [&:not(:first-child)]:mt-3.5">
       <button
         type="button"
         onClick={onToggle}
@@ -133,7 +138,7 @@ function WorkRow({
   return (
     <div
       className={`flex w-full items-center gap-2 rounded-md px-1 text-[13px] ${
-        detail ? 'py-1 items-start' : 'h-[26px]'
+        detail ? 'items-start py-1' : 'h-[26px]'
       }`}
       style={{ color: muted ? 'var(--muted-foreground)' : 'var(--fg-secondary)' }}
     >
@@ -168,6 +173,7 @@ export function WorkStatusPanel() {
     pendingPermissions,
     workStatusOpen,
     workStatusExpanded,
+    setWorkStatusOpen,
     toggleWorkStatusExpanded,
     toggleWorkStatusSectionHidden,
   } = useChamberStore();
@@ -182,7 +188,12 @@ export function WorkStatusPanel() {
 
   const { latestPlan, recentTools, userTurns, needsPermission } = useMemo(() => {
     if (!session) {
-      return { latestPlan: null as PlanBlock | null, recentTools: [] as ToolCallBlock[], userTurns: 0, needsPermission: false };
+      return {
+        latestPlan: null as PlanBlock | null,
+        recentTools: [] as ToolCallBlock[],
+        userTurns: 0,
+        needsPermission: false,
+      };
     }
     let plan: PlanBlock | null = null;
     const tools: ToolCallBlock[] = [];
@@ -210,22 +221,21 @@ export function WorkStatusPanel() {
     <AnimatePresence initial={false}>
       {workStatusOpen && (
         <motion.aside
-          aria-label="工作状态面板"
-          initial={{ width: 0, opacity: 0 }}
-          animate={{ width: 268, opacity: 1 }}
-          exit={{ width: 0, opacity: 0 }}
-          transition={FRAMER_LAYOUT_TRANSITION}
-          className="relative flex h-full shrink-0 flex-col overflow-hidden py-2 pr-2 pl-1 select-none"
+          aria-label="工作状态悬浮卡片"
+          initial={{ opacity: 0, y: -8, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -6, scale: 0.97 }}
+          transition={FRAMER_POPUP_TRANSITION}
+          style={{
+            transformOrigin: 'top right',
+            backgroundColor: 'color-mix(in srgb, var(--popover) 92%, transparent)',
+            borderColor: 'var(--oc-edge)',
+          }}
+          className="oc-floating absolute top-3 right-3 z-20 flex max-h-[calc(100%-1.5rem)] w-[264px] shrink-0 flex-col self-start overflow-hidden rounded-[12px] border backdrop-blur-md select-none xl:static xl:mt-3 xl:mr-3 xl:z-10"
         >
-          <div
-            className="oc-panel-edge relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] border"
-            style={{
-              backgroundColor: 'var(--background)',
-              borderColor: 'var(--oc-edge-muted)',
-            }}
-          >
-            {/* Top-right section visibility gear (OpenChamber WorkStatusPanel pattern) */}
-            <div className="absolute top-2 right-2 z-20">
+          {/* Floating card top-right controls: section visibility gear + close button */}
+          <div className="absolute top-2 right-2 z-20 flex items-center gap-0.5">
+            <div className="relative">
               <button
                 type="button"
                 onClick={() => setConfigOpen((v) => !v)}
@@ -276,202 +286,221 @@ export function WorkStatusPanel() {
               </AnimatePresence>
             </div>
 
-            {/* Scrollable section list */}
-            <div className="oc-hide-scrollbar min-h-0 flex-1 overflow-y-auto p-2.5 pr-2 [&>section:first-child>button]:pr-7">
-              {!hiddenSet.has('status') && (
-                <WorkStatusSection
-                  id="status"
-                  title="工作状态"
-                  icon={<Gauge className="h-[13px] w-[13px]" />}
-                  summary={
-                    needsPermission ? '待确认' : session?.busy ? '运行中' : status.state === 'connected' ? '就绪' : '离线'
+            <button
+              type="button"
+              onClick={() => setWorkStatusOpen(false)}
+              className="inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-[var(--interactive-hover)]"
+              style={{ color: 'var(--muted-foreground)' }}
+              title="收起工作状态卡片"
+            >
+              <X className="h-[13px] w-[13px]" />
+            </button>
+          </div>
+
+          {/* Auto-sizing content body (scrolls only when exceeding max-height) */}
+          <div className="oc-hide-scrollbar overflow-y-auto p-2.5 [&>section:first-child>button]:pr-12">
+            {!hiddenSet.has('status') && (
+              <WorkStatusSection
+                id="status"
+                title="工作状态"
+                icon={<Gauge className="h-[13px] w-[13px]" />}
+                summary={
+                  needsPermission
+                    ? '待确认'
+                    : session?.busy
+                      ? '运行中'
+                      : status.state === 'connected'
+                        ? '就绪'
+                        : '离线'
+                }
+                expanded={workStatusExpanded.status ?? true}
+                onToggle={() => toggleWorkStatusExpanded('status')}
+              >
+                <WorkRow
+                  icon={
+                    needsPermission ? (
+                      <ShieldAlert className="h-[13px] w-[13px]" style={{ color: 'var(--status-warning)' }} />
+                    ) : session?.busy ? (
+                      <Loader2 className="h-[13px] w-[13px] animate-spin" style={{ color: 'var(--primary)' }} />
+                    ) : (
+                      <Activity className="h-[13px] w-[13px]" style={{ color: 'var(--status-success)' }} />
+                    )
                   }
-                  expanded={workStatusExpanded.status ?? true}
-                  onToggle={() => toggleWorkStatusExpanded('status')}
-                >
-                  <WorkRow
-                    icon={
-                      needsPermission ? (
-                        <ShieldAlert className="h-[13px] w-[13px]" style={{ color: 'var(--status-warning)' }} />
-                      ) : session?.busy ? (
-                        <Loader2 className="h-[13px] w-[13px] animate-spin" style={{ color: 'var(--primary)' }} />
-                      ) : (
-                        <Activity className="h-[13px] w-[13px]" style={{ color: 'var(--status-success)' }} />
-                      )
-                    }
-                    label="运行态"
-                    value={needsPermission ? '等待权限' : session?.busy ? '执行中' : '空闲'}
-                  />
-                  <WorkRow label="ACP 引擎" value={status.agentInfo?.version ? `v${status.agentInfo.version}` : status.state} />
-                  <WorkRow
-                    label="当前模式"
-                    value={
-                      session?.availableModes.find((m) => m.id === session.currentModeId)?.name ||
-                      session?.currentModeId ||
-                      'default'
-                    }
-                  />
-                  <WorkRow
-                    label="当前模型"
-                    value={
-                      session?.availableModels.find((m) => m.id === session.currentModelId)?.name ||
-                      session?.currentModelId ||
-                      'Gemini'
-                    }
-                  />
-                  <WorkRow label="对话轮次" value={String(userTurns)} />
-                  <WorkRow label="上轮耗时" value={formatDuration(session?.lastTurnDurationMs)} />
-                </WorkStatusSection>
-              )}
+                  label="运行态"
+                  value={needsPermission ? '等待权限' : session?.busy ? '执行中' : '空闲'}
+                />
+                <WorkRow
+                  label="ACP 引擎"
+                  value={status.agentInfo?.version ? `v${status.agentInfo.version}` : status.state}
+                />
+                <WorkRow
+                  label="当前模式"
+                  value={
+                    session?.availableModes.find((m) => m.id === session.currentModeId)?.name ||
+                    session?.currentModeId ||
+                    'Default'
+                  }
+                />
+                <WorkRow
+                  label="当前模型"
+                  value={
+                    session?.availableModels.find((m) => m.id === session.currentModelId)?.name ||
+                    session?.currentModelId ||
+                    'Gemini'
+                  }
+                />
+                <WorkRow label="对话轮次" value={String(userTurns)} />
+                <WorkRow label="上轮耗时" value={formatDuration(session?.lastTurnDurationMs)} />
+              </WorkStatusSection>
+            )}
 
-              {!hiddenSet.has('tasks') && (
-                <WorkStatusSection
-                  id="tasks"
-                  title="执行计划"
-                  icon={<ListTodo className="h-[13px] w-[13px]" />}
-                  summary={planTotal > 0 ? `${planDone}/${planTotal}` : undefined}
-                  expanded={workStatusExpanded.tasks ?? true}
-                  onToggle={() => toggleWorkStatusExpanded('tasks')}
-                >
-                  {latestPlan && planTotal > 0 ? (
-                    <>
-                      <div
-                        className="mx-1 mb-1.5 h-1 overflow-hidden rounded-full"
-                        style={{ backgroundColor: 'var(--elevated)' }}
-                      >
-                        <motion.div
-                          className="h-full rounded-full"
-                          style={{ backgroundColor: 'var(--primary)' }}
-                          initial={{ width: 0 }}
-                          animate={{ width: `${Math.round((planDone / planTotal) * 100)}%` }}
-                          transition={FRAMER_EXIT_TRANSITION}
-                        />
-                      </div>
-                      {latestPlan.entries.map((entry, idx) => (
-                        <WorkRow
-                          key={idx}
-                          icon={
-                            entry.status === 'completed' ? (
-                              <CheckCircle2 className="h-[13px] w-[13px]" style={{ color: 'var(--status-success)' }} />
-                            ) : entry.status === 'in_progress' ? (
-                              <Loader2
-                                className="h-[13px] w-[13px] animate-spin"
-                                style={{ color: 'var(--primary)' }}
-                              />
-                            ) : (
-                              <Circle className="h-[13px] w-[13px]" style={{ color: 'var(--muted-foreground)' }} />
-                            )
-                          }
-                          label={entry.content}
-                          muted={entry.status === 'completed'}
-                        />
-                      ))}
-                    </>
-                  ) : (
-                    <div className="px-1 py-1 text-[12px]" style={{ color: 'var(--muted-foreground)' }}>
-                      当前会话暂无步骤计划
+            {!hiddenSet.has('tasks') && (
+              <WorkStatusSection
+                id="tasks"
+                title="执行计划"
+                icon={<ListTodo className="h-[13px] w-[13px]" />}
+                summary={planTotal > 0 ? `${planDone}/${planTotal}` : undefined}
+                expanded={workStatusExpanded.tasks ?? true}
+                onToggle={() => toggleWorkStatusExpanded('tasks')}
+              >
+                {latestPlan && planTotal > 0 ? (
+                  <>
+                    <div
+                      className="mx-1 mb-1.5 h-1 overflow-hidden rounded-full"
+                      style={{ backgroundColor: 'var(--elevated)' }}
+                    >
+                      <motion.div
+                        className="h-full rounded-full"
+                        style={{ backgroundColor: 'var(--primary)' }}
+                        initial={{ width: 0 }}
+                        animate={{ width: `${Math.round((planDone / planTotal) * 100)}%` }}
+                        transition={FRAMER_EXIT_TRANSITION}
+                      />
                     </div>
-                  )}
-                </WorkStatusSection>
-              )}
-
-              {!hiddenSet.has('activity') && (
-                <WorkStatusSection
-                  id="activity"
-                  title="工具活动"
-                  icon={<Wrench className="h-[13px] w-[13px]" />}
-                  summary={recentTools.length > 0 ? String(recentTools.length) : undefined}
-                  expanded={workStatusExpanded.activity ?? true}
-                  onToggle={() => toggleWorkStatusExpanded('activity')}
-                >
-                  {recentTools.length > 0 ? (
-                    recentTools.map((tc) => (
+                    {latestPlan.entries.map((entry, idx) => (
                       <WorkRow
-                        key={tc.toolCallId}
+                        key={idx}
                         icon={
-                          tc.status === 'completed' ? (
+                          entry.status === 'completed' ? (
                             <CheckCircle2 className="h-[13px] w-[13px]" style={{ color: 'var(--status-success)' }} />
-                          ) : tc.status === 'failed' ? (
-                            <XCircle className="h-[13px] w-[13px]" style={{ color: 'var(--status-error)' }} />
+                          ) : entry.status === 'in_progress' ? (
+                            <Loader2
+                              className="h-[13px] w-[13px] animate-spin"
+                              style={{ color: 'var(--primary)' }}
+                            />
                           ) : (
-                            <Loader2 className="h-[13px] w-[13px] animate-spin" style={{ color: 'var(--primary)' }} />
+                            <Circle className="h-[13px] w-[13px]" style={{ color: 'var(--muted-foreground)' }} />
                           )
                         }
-                        label={tc.title}
-                        value={tc.toolKind}
+                        label={entry.content}
+                        muted={entry.status === 'completed'}
                       />
-                    ))
-                  ) : (
-                    <div className="px-1 py-1 text-[12px]" style={{ color: 'var(--muted-foreground)' }}>
-                      暂无工具调用记录
-                    </div>
-                  )}
-                </WorkStatusSection>
-              )}
-
-              {!hiddenSet.has('files') && (
-                <WorkStatusSection
-                  id="files"
-                  title="涉及文件"
-                  icon={<FileCode2 className="h-[13px] w-[13px]" />}
-                  summary={session?.touchedFiles?.length ? String(session.touchedFiles.length) : undefined}
-                  expanded={workStatusExpanded.files ?? true}
-                  onToggle={() => toggleWorkStatusExpanded('files')}
-                >
-                  {session?.touchedFiles && session.touchedFiles.length > 0 ? (
-                    session.touchedFiles.slice(0, 10).map((f) => (
-                      <WorkRow
-                        key={f.path}
-                        icon={
-                          f.kind === 'edit' ? (
-                            <FileEdit className="h-[13px] w-[13px]" style={{ color: 'var(--primary)' }} />
-                          ) : (
-                            <FileCode2 className="h-[13px] w-[13px]" style={{ color: 'var(--muted-foreground)' }} />
-                          )
-                        }
-                        label={fileBasename(f.path)}
-                        value={f.kind === 'edit' ? '改' : '读'}
-                        detail={f.path}
-                      />
-                    ))
-                  ) : (
-                    <div className="px-1 py-1 text-[12px]" style={{ color: 'var(--muted-foreground)' }}>
-                      本轮尚未触达工作区文件
-                    </div>
-                  )}
-                </WorkStatusSection>
-              )}
-
-              {!hiddenSet.has('subagents') && (
-                <WorkStatusSection
-                  id="subagents"
-                  title="子智能体"
-                  icon={<Bot className="h-[13px] w-[13px]" />}
-                  summary="占位"
-                  expanded={workStatusExpanded.subagents ?? false}
-                  onToggle={() => toggleWorkStatusExpanded('subagents')}
-                >
+                    ))}
+                  </>
+                ) : (
                   <div className="px-1 py-1 text-[12px]" style={{ color: 'var(--muted-foreground)' }}>
-                    ACP 子智能体实时树视图已预留入口，待后续指令接入。
+                    当前会话暂无步骤计划
                   </div>
-                </WorkStatusSection>
-              )}
+                )}
+              </WorkStatusSection>
+            )}
 
-              {!hiddenSet.has('mcp') && (
-                <WorkStatusSection
-                  id="mcp"
-                  title="MCP 服务"
-                  icon={<Plug className="h-[13px] w-[13px]" />}
-                  summary="占位"
-                  expanded={workStatusExpanded.mcp ?? false}
-                  onToggle={() => toggleWorkStatusExpanded('mcp')}
-                >
+            {!hiddenSet.has('activity') && (
+              <WorkStatusSection
+                id="activity"
+                title="工具活动"
+                icon={<Wrench className="h-[13px] w-[13px]" />}
+                summary={recentTools.length > 0 ? String(recentTools.length) : undefined}
+                expanded={workStatusExpanded.activity ?? true}
+                onToggle={() => toggleWorkStatusExpanded('activity')}
+              >
+                {recentTools.length > 0 ? (
+                  recentTools.map((tc) => (
+                    <WorkRow
+                      key={tc.toolCallId}
+                      icon={
+                        tc.status === 'completed' ? (
+                          <CheckCircle2 className="h-[13px] w-[13px]" style={{ color: 'var(--status-success)' }} />
+                        ) : tc.status === 'failed' ? (
+                          <XCircle className="h-[13px] w-[13px]" style={{ color: 'var(--status-error)' }} />
+                        ) : (
+                          <Loader2 className="h-[13px] w-[13px] animate-spin" style={{ color: 'var(--primary)' }} />
+                        )
+                      }
+                      label={tc.title}
+                      value={tc.toolKind}
+                    />
+                  ))
+                ) : (
                   <div className="px-1 py-1 text-[12px]" style={{ color: 'var(--muted-foreground)' }}>
-                    本地 MCP 状态与快捷切换已预留入口，待后续指令接入。
+                    暂无工具调用记录
                   </div>
-                </WorkStatusSection>
-              )}
-            </div>
+                )}
+              </WorkStatusSection>
+            )}
+
+            {!hiddenSet.has('files') && (
+              <WorkStatusSection
+                id="files"
+                title="涉及文件"
+                icon={<FileCode2 className="h-[13px] w-[13px]" />}
+                summary={session?.touchedFiles?.length ? String(session.touchedFiles.length) : undefined}
+                expanded={workStatusExpanded.files ?? true}
+                onToggle={() => toggleWorkStatusExpanded('files')}
+              >
+                {session?.touchedFiles && session.touchedFiles.length > 0 ? (
+                  session.touchedFiles.slice(0, 10).map((f) => (
+                    <WorkRow
+                      key={f.path}
+                      icon={
+                        f.kind === 'edit' ? (
+                          <FileEdit className="h-[13px] w-[13px]" style={{ color: 'var(--primary)' }} />
+                        ) : (
+                          <FileCode2 className="h-[13px] w-[13px]" style={{ color: 'var(--muted-foreground)' }} />
+                        )
+                      }
+                      label={fileBasename(f.path)}
+                      value={f.kind === 'edit' ? '改' : '读'}
+                      detail={f.path}
+                    />
+                  ))
+                ) : (
+                  <div className="px-1 py-1 text-[12px]" style={{ color: 'var(--muted-foreground)' }}>
+                    本轮尚未触达工作区文件
+                  </div>
+                )}
+              </WorkStatusSection>
+            )}
+
+            {!hiddenSet.has('subagents') && (
+              <WorkStatusSection
+                id="subagents"
+                title="子智能体"
+                icon={<Bot className="h-[13px] w-[13px]" />}
+                summary="占位"
+                expanded={workStatusExpanded.subagents ?? false}
+                onToggle={() => toggleWorkStatusExpanded('subagents')}
+              >
+                <div className="px-1 py-1 text-[12px]" style={{ color: 'var(--muted-foreground)' }}>
+                  ACP 子智能体实时树视图已预留入口，待后续指令接入。
+                </div>
+              </WorkStatusSection>
+            )}
+
+            {!hiddenSet.has('mcp') && (
+              <WorkStatusSection
+                id="mcp"
+                title="MCP 服务"
+                icon={<Plug className="h-[13px] w-[13px]" />}
+                summary="占位"
+                expanded={workStatusExpanded.mcp ?? false}
+                onToggle={() => toggleWorkStatusExpanded('mcp')}
+              >
+                <div className="px-1 py-1 text-[12px]" style={{ color: 'var(--muted-foreground)' }}>
+                  本地 MCP 状态与快捷切换已预留入口，待后续指令接入。
+                </div>
+              </WorkStatusSection>
+            )}
           </div>
         </motion.aside>
       )}

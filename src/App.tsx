@@ -4,6 +4,7 @@ import { Toaster } from 'sonner';
 import { CommandPalette } from './components/CommandPalette';
 import { Composer } from './components/Composer';
 import { PlaceholderSurface } from './components/layout/PlaceholderSurface';
+import { RightRail } from './components/layout/RightRail';
 import { WorkStatusPanel } from './components/layout/WorkStatusPanel';
 import { MessageList } from './components/MessageList';
 import { SettingsModal } from './components/SettingsModal';
@@ -71,19 +72,25 @@ export default function App() {
       <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopBar />
 
-        <div className="flex min-h-0 flex-1 overflow-hidden">
-          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-            {activeSurfaceTab === 'chat' ? (
-              <>
-                <MessageList />
-                <Composer />
-              </>
-            ) : (
-              <PlaceholderSurface tab={activeSurfaceTab} />
-            )}
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
+          <div className="relative flex min-w-0 flex-1 overflow-hidden">
+            <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+              {activeSurfaceTab === 'chat' ? (
+                <>
+                  <MessageList />
+                  <Composer />
+                </>
+              ) : (
+                <PlaceholderSurface tab={activeSurfaceTab} />
+              )}
+            </div>
+
+            {/* Auto-sizing floating WorkStatus card: docks self-start on wide screens (no overlap), overlays on narrow screens */}
+            <WorkStatusPanel />
           </div>
 
-          <WorkStatusPanel />
+          {/* Persistent right-edge workspace rail */}
+          <RightRail />
         </div>
       </main>
 
