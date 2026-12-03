@@ -170,6 +170,9 @@ export function WorkStatusPanel() {
     settings,
     sessions,
     activeSessionId,
+    draftModeId,
+    draftModelId,
+    draftConfigValues,
     pendingPermissions,
     workStatusOpen,
     workStatusExpanded,
@@ -338,19 +341,35 @@ export function WorkStatusPanel() {
                 />
                 <WorkRow
                   label="当前模式"
-                  value={
-                    session?.availableModes.find((m) => m.id === session.currentModeId)?.name ||
-                    session?.currentModeId ||
-                    'Default'
-                  }
+                  value={(() => {
+                    const src = session || status.defaults;
+                    const modeCfg = src?.configOptions.find((c) => c.category === 'mode' || c.id === 'mode');
+                    const modeVal = session
+                      ? modeCfg?.currentValue || session.currentModeId
+                      : draftConfigValues[modeCfg?.id || 'mode'] || draftModeId || modeCfg?.currentValue || src?.currentModeId;
+                    return (
+                      modeCfg?.options?.find((o) => o.value === modeVal)?.name ||
+                      src?.availableModes.find((m) => m.id === modeVal)?.name ||
+                      modeVal ||
+                      'Default'
+                    );
+                  })()}
                 />
                 <WorkRow
                   label="当前模型"
-                  value={
-                    session?.availableModels.find((m) => m.id === session.currentModelId)?.name ||
-                    session?.currentModelId ||
-                    'Gemini'
-                  }
+                  value={(() => {
+                    const src = session || status.defaults;
+                    const modelCfg = src?.configOptions.find((c) => c.category === 'model' || c.id === 'model');
+                    const modelVal = session
+                      ? modelCfg?.currentValue || session.currentModelId
+                      : draftConfigValues[modelCfg?.id || 'model'] || draftModelId || modelCfg?.currentValue || src?.currentModelId;
+                    return (
+                      modelCfg?.options?.find((o) => o.value === modelVal)?.name ||
+                      src?.availableModels.find((m) => m.id === modelVal)?.name ||
+                      modelVal ||
+                      'Gemini'
+                    );
+                  })()}
                 />
                 <WorkRow label="对话轮次" value={String(userTurns)} />
                 <WorkRow label="上轮耗时" value={formatDuration(session?.lastTurnDurationMs)} />

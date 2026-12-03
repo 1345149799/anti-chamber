@@ -11,6 +11,7 @@ import type {
   PendingPermission,
   PromptAttachment,
   ServerWsEvent,
+  SessionScope,
   SidebarSectionEntry,
   ThemeMode,
   WorkStatusSectionId,
@@ -38,6 +39,10 @@ interface ChamberState {
   sessions: ChatSession[];
   activeSessionId: string | null;
   activeWorkspacePath: string | null;
+  draftScope: SessionScope;
+  draftModeId: string | null;
+  draftModelId: string | null;
+  draftConfigValues: Record<string, string>;
   activeContextPanel: ContextPanelKind | null;
   contextPanelWidth: number;
   pendingPermissions: PendingPermission[];
@@ -57,7 +62,7 @@ interface ChamberState {
 
   init: () => void;
   setActiveSession: (id: string | null) => void;
-  startNewDraft: (cwd?: string) => void;
+  startNewDraft: (opts?: { scope?: SessionScope; cwd?: string }) => void;
   setActiveWorkspacePath: (cwd: string | null) => void;
   toggleContextPanel: (panel: ContextPanelKind) => void;
   closeContextPanel: () => void;
@@ -130,6 +135,10 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
   sessions: [],
   activeSessionId: null,
   activeWorkspacePath: null,
+  draftScope: 'chat',
+  draftModeId: null,
+  draftModelId: null,
+  draftConfigValues: {},
   activeContextPanel: null,
   contextPanelWidth: 360,
   pendingPermissions: [],
@@ -258,10 +267,11 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
 
   setActiveSession: (id) => set({ activeSessionId: id }),
 
-  startNewDraft: (cwd) =>
+  startNewDraft: (opts) =>
     set((s) => ({
       activeSessionId: null,
-      activeWorkspacePath: cwd || s.activeWorkspacePath,
+      draftScope: opts?.scope || 'chat',
+      activeWorkspacePath: opts?.cwd || s.activeWorkspacePath,
     })),
 
   setActiveWorkspacePath: (cwd) => set({ activeWorkspacePath: cwd }),
@@ -326,11 +336,20 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
   },
 
   createSession: async (cwd) => {
-    const targetCwd = cwd || get().activeWorkspacePath || get().settings?.defaultCwd;
+    const state = get();
+    const targetCwd = cwd || state.activeWorkspacePath || state.settings?.defaultCwd;
     const res = await fetch('/api/sessions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cwd: targetCwd }),
+      body: JSON.stringify({
+        cwd: targetCwd,
+        scope: state.draftScope,
+        initialPrefs: {
+          modeId: state.draftModeId || undefined,
+          modelId: state.draftModelId || undefined,
+          configValues: state.draftConfigValues,
+        },
+      }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -389,7 +408,10 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
 
   setMode: async (modeId) => {
     const sessionId = get().activeSessionId;
-    if (!sessionId) return;
+    if (!sessionId) {
+      set({ draftModeId: modeId });
+      return;
+    }
     const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/mode`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -403,7 +425,10 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
 
   setModel: async (modelId) => {
     const sessionId = get().activeSessionId;
-    if (!sessionId) return;
+    if (!sessionId) {
+      set({ draftModelId: modelId });
+      return;
+    }
     const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/model`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -417,7 +442,12 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
 
   setConfigOption: async (configId, value) => {
     const sessionId = get().activeSessionId;
-    if (!sessionId) return;
+    if (!sessionId) {
+      set((s) => ({
+        draftConfigValues: { ...s.draftConfigValues, [configId]: value },
+      }));
+      return;
+    }
     const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/config`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

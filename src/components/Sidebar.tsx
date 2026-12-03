@@ -1,19 +1,4 @@
 import { useMemo, useRef, useState } from 'react';
-import {
-  DndContext,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core';
-import {
-  SortableContext,
-  arrayMove,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Activity,
@@ -24,7 +9,6 @@ import {
   Compass,
   FolderKanban,
   FolderPlus,
-  GripVertical,
   MessageSquare,
   Monitor,
   Moon,
@@ -53,8 +37,7 @@ function sectionKey(entry: SidebarSectionEntry): string {
   return entry.kind === 'builtin' ? `builtin:${entry.id}` : `custom:${entry.id}`;
 }
 
-interface SortableSectionWrapperProps {
-  id: string;
+interface SidebarSectionBlockProps {
   title: string;
   count?: number;
   icon: React.ReactNode;
@@ -64,8 +47,7 @@ interface SortableSectionWrapperProps {
   children: React.ReactNode;
 }
 
-function SortableSectionWrapper({
-  id,
+function SidebarSectionBlock({
   title,
   count,
   icon,
@@ -73,35 +55,20 @@ function SortableSectionWrapper({
   onToggleCollapse,
   actions,
   children,
-}: SortableSectionWrapperProps) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
-  const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.55 : 1,
-  };
-
+}: SidebarSectionBlockProps) {
   return (
-    <div ref={setNodeRef} style={style} className="space-y-0.5">
-      <div className="group/sec flex h-7 items-center gap-1 rounded-md px-1 hover:bg-[var(--interactive-hover)]">
-        <button
-          type="button"
-          {...attributes}
-          {...listeners}
-          className="cursor-grab opacity-0 transition-opacity group-hover/sec:opacity-60 hover:!opacity-100 active:cursor-grabbing"
-          style={{ color: 'var(--muted-foreground)' }}
-          title="拖拽调整分组顺序"
-        >
-          <GripVertical className="h-3 w-3" />
-        </button>
-
+    <div className="space-y-0.5">
+      <div className="group/sec flex h-7 items-center gap-1 rounded-md px-1.5 hover:bg-[var(--interactive-hover)]">
         <button
           type="button"
           onClick={onToggleCollapse}
           className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
         >
           <span className="relative inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center">
-            <span className="transition-opacity group-hover/sec:opacity-0" style={{ color: 'var(--muted-foreground)' }}>
+            <span
+              className="transition-opacity group-hover/sec:opacity-0"
+              style={{ color: 'var(--muted-foreground)' }}
+            >
               {icon}
             </span>
             <span
@@ -159,7 +126,6 @@ export function Sidebar() {
     addWorkspace,
     updateWorkspace,
     removeWorkspace,
-    reorderSidebarSections,
     openSectionModal,
     openSettings,
     setCommandPaletteOpen,
@@ -172,8 +138,6 @@ export function Sidebar() {
   const [newWsPath, setNewWsPath] = useState('');
   const [liveWidth, setLiveWidth] = useState<number | null>(null);
   const draggingWidth = useRef(false);
-
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
   const sections = settings?.sidebarSections?.length
     ? settings.sidebarSections
@@ -196,7 +160,13 @@ export function Sidebar() {
     });
   }, [sessions, query, showArchived]);
 
-  // Compute claimed sessions from custom sections in order (just like OpenChamber)
+  // Strict mutual exclusion between standalone `对话` (scope === 'chat') and `项目` (scope === 'project')
+  const isProjectSession = (s: ChatSession): boolean => {
+    if (s.scope === 'project') return true;
+    if (s.scope === 'chat') return false;
+    return workspaces.some((w) => w.path.toLowerCase() === s.cwd.toLowerCase());
+  };
+
   const sectionMatches = useMemo(() => {
     const claimed = new Set<string>();
     const map = new Map<string, ChatSession[]>();
@@ -226,21 +196,12 @@ export function Sidebar() {
       } else if (entry.id === 'chats') {
         map.set(
           key,
-          filteredSessions.filter((s) => !claimed.has(s.id))
+          filteredSessions.filter((s) => !claimed.has(s.id) && !isProjectSession(s))
         );
       }
     }
     return map;
   }, [sections, filteredSessions, workspaces, pendingPermissions]);
-
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const oldIdx = sections.findIndex((s) => sectionKey(s) === active.id);
-    const newIdx = sections.findIndex((s) => sectionKey(s) === over.id);
-    if (oldIdx < 0 || newIdx < 0) return;
-    void reorderSidebarSections(arrayMove(sections, oldIdx, newIdx));
-  };
 
   const handleResizeStart = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -298,7 +259,7 @@ export function Sidebar() {
       animate={{ width: sidebarWidth, opacity: 1 }}
       exit={{ width: 0, opacity: 0 }}
       transition={FRAMER_LAYOUT_TRANSITION}
-      className="relative flex h-full shrink-0 flex-col border-r select-none overflow-hidden"
+      className="relative flex h-full shrink-0 flex-col overflow-hidden border-r select-none"
       style={{
         backgroundColor: 'var(--sidebar)',
         borderColor: 'var(--divider)',
@@ -332,13 +293,13 @@ export function Sidebar() {
           </button>
           <button
             type="button"
-            onClick={() => startNewDraft()}
+            onClick={() => startNewDraft({ scope: 'chat' })}
             className="oc-btn-surface inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-opacity hover:opacity-90"
             style={{
               backgroundColor: 'var(--background)',
               color: 'var(--primary)',
             }}
-            title="新建对话（发消息后才会出现在列表）"
+            title="新建独立对话（发送首条消息后入列）"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>新建</span>
@@ -395,322 +356,326 @@ export function Sidebar() {
         )}
       </div>
 
-      {/* Sortable Multi-Function Sections */}
+      {/* Multi-Function Sections (clean fixed order, no drag handle) */}
       <div className="flex-1 space-y-3 overflow-y-auto px-2 py-2">
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <SortableContext items={sections.map(sectionKey)} strategy={verticalListSortingStrategy}>
-            {sections.map((entry) => {
-              const key = sectionKey(entry);
-              if (settings?.hiddenSidebarSections?.includes(key)) return null;
-              const collapsed = Boolean(collapsedSections[key]);
+        {sections.map((entry) => {
+          const key = sectionKey(entry);
+          if (settings?.hiddenSidebarSections?.includes(key)) return null;
+          const collapsed = Boolean(collapsedSections[key]);
 
-              if (entry.kind === 'custom') {
-                const list = sectionMatches.get(key) || [];
-                if (entry.hideWhenEmpty && list.length === 0) return null;
-                return (
-                  <SortableSectionWrapper
-                    key={key}
-                    id={key}
-                    title={entry.name}
-                    count={list.length}
-                    icon={<Sparkles className="h-3.5 w-3.5" />}
-                    collapsed={collapsed}
-                    onToggleCollapse={() => toggleSectionCollapsed(key)}
-                    actions={
-                      <button
-                        type="button"
-                        onClick={() => openSectionModal(entry)}
-                        className="rounded p-1 opacity-0 transition-opacity hover:bg-[var(--interactive-hover)] group-hover/sec:opacity-100"
-                        style={{ color: 'var(--muted-foreground)' }}
-                        title="编辑分组条件"
-                      >
-                        <Pencil className="h-3 w-3" />
-                      </button>
-                    }
+          if (entry.kind === 'custom') {
+            const list = sectionMatches.get(key) || [];
+            if (entry.hideWhenEmpty && list.length === 0) return null;
+            return (
+              <SidebarSectionBlock
+                key={key}
+                title={entry.name}
+                count={list.length}
+                icon={<Sparkles className="h-3.5 w-3.5" />}
+                collapsed={collapsed}
+                onToggleCollapse={() => toggleSectionCollapsed(key)}
+                actions={
+                  <button
+                    type="button"
+                    onClick={() => openSectionModal(entry)}
+                    className="rounded p-1 opacity-0 transition-opacity hover:bg-[var(--interactive-hover)] group-hover/sec:opacity-100"
+                    style={{ color: 'var(--muted-foreground)' }}
+                    title="编辑分组条件"
                   >
-                    {list.length === 0 ? (
-                      <div className="px-2 py-1.5 text-[11.5px]" style={{ color: 'var(--muted-foreground)' }}>
-                        暂无匹配会话
-                      </div>
-                    ) : (
-                      <div className="space-y-0.5">
-                        {list.map((s) => (
-                          <SessionRow key={s.id} session={s} compact />
-                        ))}
-                      </div>
-                    )}
-                  </SortableSectionWrapper>
-                );
-              }
-
-              if (entry.id === 'pages') {
-                return (
-                  <SortableSectionWrapper
-                    key={key}
-                    id={key}
-                    title={BUILTIN_SECTION_LABELS.pages}
-                    icon={<BookOpen className="h-3.5 w-3.5" />}
-                    collapsed={collapsed}
-                    onToggleCollapse={() => toggleSectionCollapsed(key)}
-                  >
-                    <div className="space-y-0.5">
-                      <button
-                        type="button"
-                        onClick={() => toggleContextPanel('pages')}
-                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-[var(--interactive-hover)]"
-                        style={{ color: 'var(--fg-secondary)' }}
-                      >
-                        <BookOpen className="h-3.5 w-3.5 opacity-70" />
-                        <span className="truncate">项目知识库（Pages）</span>
-                        <span
-                          className="ml-auto rounded px-1 text-[10px]"
-                          style={{ backgroundColor: 'var(--elevated)', color: 'var(--muted-foreground)' }}
-                        >
-                          占位
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => toast.info('Walkthrough 引导视图将在后续版本接入')}
-                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-[var(--interactive-hover)]"
-                        style={{ color: 'var(--fg-secondary)' }}
-                      >
-                        <Compass className="h-3.5 w-3.5 opacity-70" />
-                        <span className="truncate">快速上手（Walkthrough）</span>
-                      </button>
-                    </div>
-                  </SortableSectionWrapper>
-                );
-              }
-
-              if (entry.id === 'pinned') {
-                const list = sectionMatches.get(key) || [];
-                if (list.length === 0) return null;
-                return (
-                  <SortableSectionWrapper
-                    key={key}
-                    id={key}
-                    title={BUILTIN_SECTION_LABELS.pinned}
-                    count={list.length}
-                    icon={<Pin className="h-3.5 w-3.5" />}
-                    collapsed={collapsed}
-                    onToggleCollapse={() => toggleSectionCollapsed(key)}
-                  >
-                    <div className="space-y-0.5">
-                      {list.map((s) => (
-                        <SessionRow key={s.id} session={s} compact />
-                      ))}
-                    </div>
-                  </SortableSectionWrapper>
-                );
-              }
-
-              if (entry.id === 'work') {
-                const list = sectionMatches.get(key) || [];
-                if (list.length === 0) return null;
-                return (
-                  <SortableSectionWrapper
-                    key={key}
-                    id={key}
-                    title={BUILTIN_SECTION_LABELS.work}
-                    count={list.length}
-                    icon={<Activity className="h-3.5 w-3.5" style={{ color: 'var(--primary)' }} />}
-                    collapsed={collapsed}
-                    onToggleCollapse={() => toggleSectionCollapsed(key)}
-                  >
-                    <div className="space-y-0.5">
-                      {list.map((s) => (
-                        <SessionRow key={s.id} session={s} compact />
-                      ))}
-                    </div>
-                  </SortableSectionWrapper>
-                );
-              }
-
-              if (entry.id === 'chats') {
-                const list = sectionMatches.get(key) || [];
-                return (
-                  <SortableSectionWrapper
-                    key={key}
-                    id={key}
-                    title={BUILTIN_SECTION_LABELS.chats}
-                    count={list.length}
-                    icon={<MessageSquare className="h-3.5 w-3.5" />}
-                    collapsed={collapsed}
-                    onToggleCollapse={() => toggleSectionCollapsed(key)}
-                  >
-                    {list.length === 0 ? (
-                      <div className="px-2 py-2 text-[11.5px]" style={{ color: 'var(--muted-foreground)' }}>
-                        暂无对话，点击右上角「新建」开始
-                      </div>
-                    ) : (
-                      <div className="space-y-0.5">
-                        {list.map((s) => (
-                          <SessionRow key={s.id} session={s} />
-                        ))}
-                      </div>
-                    )}
-                  </SortableSectionWrapper>
-                );
-              }
-
-              // projects builtin
-              return (
-                <SortableSectionWrapper
-                  key={key}
-                  id={key}
-                  title={BUILTIN_SECTION_LABELS.projects}
-                  count={workspaces.length}
-                  icon={<FolderKanban className="h-3.5 w-3.5" />}
-                  collapsed={collapsed}
-                  onToggleCollapse={() => toggleSectionCollapsed(key)}
-                  actions={
-                    <button
-                      type="button"
-                      onClick={() => setAddingWs((v) => !v)}
-                      className="rounded p-1 transition-colors hover:bg-[var(--interactive-hover)]"
-                      style={{ color: 'var(--muted-foreground)' }}
-                      title="添加项目目录"
-                    >
-                      <FolderPlus className="h-3.5 w-3.5" />
-                    </button>
-                  }
-                >
-                  {addingWs && (
-                    <form onSubmit={handleAddWorkspace} className="mb-1.5 px-1">
-                      <input
-                        type="text"
-                        value={newWsPath}
-                        onChange={(e) => setNewWsPath(e.target.value)}
-                        placeholder="输入本地目录路径，回车添加"
-                        autoFocus
-                        className="w-full rounded-md border px-2 py-1 text-xs outline-none"
-                        style={{
-                          backgroundColor: 'var(--background)',
-                          borderColor: 'var(--primary)',
-                          color: 'var(--foreground)',
-                        }}
-                      />
-                    </form>
-                  )}
-
-                  <div className="space-y-1">
-                    {workspaces.map((ws) => {
-                      const selected = activeWorkspacePath?.toLowerCase() === ws.path.toLowerCase();
-                      const wsSessions = filteredSessions.filter(
-                        (s) => s.cwd.toLowerCase() === ws.path.toLowerCase()
-                      );
-                      const isCollapsed = Boolean(ws.sidebarCollapsed);
-
-                      return (
-                        <div key={ws.id} className="space-y-0.5">
-                          <div
-                            role="button"
-                            tabIndex={0}
-                            aria-expanded={!isCollapsed}
-                            onClick={() => {
-                              setActiveWorkspacePath(ws.path);
-                              void updateWorkspace(ws.id, { sidebarCollapsed: !isCollapsed });
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                setActiveWorkspacePath(ws.path);
-                                void updateWorkspace(ws.id, { sidebarCollapsed: !isCollapsed });
-                              }
-                            }}
-                            className="group/ws flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-colors hover:bg-[var(--interactive-hover)]"
-                            style={{
-                              backgroundColor: selected ? 'var(--interactive-active)' : undefined,
-                            }}
-                            title={`${ws.path}（点击整行展开/折叠）`}
-                          >
-                            <span
-                              className="inline-flex shrink-0 p-0.5"
-                              style={{ color: 'var(--muted-foreground)' }}
-                            >
-                              {isCollapsed ? (
-                                <ChevronRight className="h-3 w-3" />
-                              ) : (
-                                <ChevronDown className="h-3 w-3" />
-                              )}
-                            </span>
-                            <span
-                              className="h-2 w-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: ws.color }}
-                            />
-                            <span
-                              className="min-w-0 flex-1 truncate text-[13px] font-medium"
-                              style={{ color: selected ? 'var(--foreground)' : 'var(--fg-secondary)' }}
-                            >
-                              {ws.name}
-                            </span>
-
-                            <div
-                              className="hidden shrink-0 items-center gap-0.5 group-hover/ws:flex"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => startNewDraft(ws.path)}
-                                className="rounded p-0.5 hover:bg-[var(--interactive-active)]"
-                                style={{ color: 'var(--primary)' }}
-                                title="在此目录新建会话"
-                              >
-                                <Plus className="h-3 w-3" />
-                              </button>
-                              {workspaces.length > 1 && (
-                                <button
-                                  type="button"
-                                  onClick={() => void removeWorkspace(ws.id)}
-                                  className="rounded p-0.5 hover:bg-[var(--interactive-active)]"
-                                  style={{ color: 'var(--muted-foreground)' }}
-                                  title="移除项目"
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                </button>
-                              )}
-                            </div>
-                          </div>
-
-                          <AnimatePresence initial={false}>
-                            {!isCollapsed && (
-                              <motion.div
-                                initial={{ height: 0, opacity: 0 }}
-                                animate={{ height: 'auto', opacity: 1 }}
-                                exit={{ height: 0, opacity: 0 }}
-                                transition={FRAMER_LAYOUT_TRANSITION}
-                                className="overflow-hidden"
-                              >
-                                {wsSessions.length > 0 ? (
-                                  <div
-                                    className="ml-3.5 space-y-0.5 border-l pl-1.5"
-                                    style={{ borderColor: 'var(--divider)' }}
-                                  >
-                                    {wsSessions.slice(0, 8).map((s) => (
-                                      <SessionRow key={s.id} session={s} compact />
-                                    ))}
-                                  </div>
-                                ) : (
-                                  <div
-                                    className="ml-5 py-1 text-[11.5px]"
-                                    style={{ color: 'var(--muted-foreground)' }}
-                                  >
-                                    暂无会话
-                                  </div>
-                                )}
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
-                        </div>
-                      );
-                    })}
+                    <Pencil className="h-3 w-3" />
+                  </button>
+                }
+              >
+                {list.length === 0 ? (
+                  <div className="px-2 py-1.5 text-[11.5px]" style={{ color: 'var(--muted-foreground)' }}>
+                    暂无匹配会话
                   </div>
-                </SortableSectionWrapper>
-              );
-            })}
-          </SortableContext>
-        </DndContext>
+                ) : (
+                  <div className="space-y-0.5">
+                    {list.map((s) => (
+                      <SessionRow key={s.id} session={s} compact />
+                    ))}
+                  </div>
+                )}
+              </SidebarSectionBlock>
+            );
+          }
+
+          if (entry.id === 'pages') {
+            return (
+              <SidebarSectionBlock
+                key={key}
+                title={BUILTIN_SECTION_LABELS.pages}
+                icon={<BookOpen className="h-3.5 w-3.5" />}
+                collapsed={collapsed}
+                onToggleCollapse={() => toggleSectionCollapsed(key)}
+              >
+                <div className="space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleContextPanel('pages')}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-[var(--interactive-hover)]"
+                    style={{ color: 'var(--fg-secondary)' }}
+                  >
+                    <BookOpen className="h-3.5 w-3.5 opacity-70" />
+                    <span className="truncate">项目知识库（Pages）</span>
+                    <span
+                      className="ml-auto rounded px-1 text-[10px]"
+                      style={{ backgroundColor: 'var(--elevated)', color: 'var(--muted-foreground)' }}
+                    >
+                      占位
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toast.info('Walkthrough 引导视图将在后续版本接入')}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-[var(--interactive-hover)]"
+                    style={{ color: 'var(--fg-secondary)' }}
+                  >
+                    <Compass className="h-3.5 w-3.5 opacity-70" />
+                    <span className="truncate">快速上手（Walkthrough）</span>
+                  </button>
+                </div>
+              </SidebarSectionBlock>
+            );
+          }
+
+          if (entry.id === 'pinned') {
+            const list = sectionMatches.get(key) || [];
+            if (list.length === 0) return null;
+            return (
+              <SidebarSectionBlock
+                key={key}
+                title={BUILTIN_SECTION_LABELS.pinned}
+                count={list.length}
+                icon={<Pin className="h-3.5 w-3.5" />}
+                collapsed={collapsed}
+                onToggleCollapse={() => toggleSectionCollapsed(key)}
+              >
+                <div className="space-y-0.5">
+                  {list.map((s) => (
+                    <SessionRow key={s.id} session={s} compact />
+                  ))}
+                </div>
+              </SidebarSectionBlock>
+            );
+          }
+
+          if (entry.id === 'work') {
+            const list = sectionMatches.get(key) || [];
+            if (list.length === 0) return null;
+            return (
+              <SidebarSectionBlock
+                key={key}
+                title={BUILTIN_SECTION_LABELS.work}
+                count={list.length}
+                icon={<Activity className="h-3.5 w-3.5" style={{ color: 'var(--primary)' }} />}
+                collapsed={collapsed}
+                onToggleCollapse={() => toggleSectionCollapsed(key)}
+              >
+                <div className="space-y-0.5">
+                  {list.map((s) => (
+                    <SessionRow key={s.id} session={s} compact />
+                  ))}
+                </div>
+              </SidebarSectionBlock>
+            );
+          }
+
+          if (entry.id === 'chats') {
+            const list = sectionMatches.get(key) || [];
+            return (
+              <SidebarSectionBlock
+                key={key}
+                title={BUILTIN_SECTION_LABELS.chats}
+                count={list.length}
+                icon={<MessageSquare className="h-3.5 w-3.5" />}
+                collapsed={collapsed}
+                onToggleCollapse={() => toggleSectionCollapsed(key)}
+                actions={
+                  <button
+                    type="button"
+                    onClick={() => startNewDraft({ scope: 'chat' })}
+                    className="rounded p-1 transition-colors hover:bg-[var(--interactive-hover)]"
+                    style={{ color: 'var(--muted-foreground)' }}
+                    title="新建对话"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                }
+              >
+                {list.length === 0 ? (
+                  <div className="px-2 py-2 text-[11.5px]" style={{ color: 'var(--muted-foreground)' }}>
+                    暂无独立对话，点击右侧 + 开始
+                  </div>
+                ) : (
+                  <div className="space-y-0.5">
+                    {list.map((s) => (
+                      <SessionRow key={s.id} session={s} />
+                    ))}
+                  </div>
+                )}
+              </SidebarSectionBlock>
+            );
+          }
+
+          // projects builtin (strictly scoped to project sessions only)
+          return (
+            <SidebarSectionBlock
+              key={key}
+              title={BUILTIN_SECTION_LABELS.projects}
+              count={workspaces.length}
+              icon={<FolderKanban className="h-3.5 w-3.5" />}
+              collapsed={collapsed}
+              onToggleCollapse={() => toggleSectionCollapsed(key)}
+              actions={
+                <button
+                  type="button"
+                  onClick={() => setAddingWs((v) => !v)}
+                  className="rounded p-1 transition-colors hover:bg-[var(--interactive-hover)]"
+                  style={{ color: 'var(--muted-foreground)' }}
+                  title="添加项目目录"
+                >
+                  <FolderPlus className="h-3.5 w-3.5" />
+                </button>
+              }
+            >
+              {addingWs && (
+                <form onSubmit={handleAddWorkspace} className="mb-1.5 px-1">
+                  <input
+                    type="text"
+                    value={newWsPath}
+                    onChange={(e) => setNewWsPath(e.target.value)}
+                    placeholder="输入本地目录路径，回车添加"
+                    autoFocus
+                    className="w-full rounded-md border px-2 py-1 text-xs outline-none"
+                    style={{
+                      backgroundColor: 'var(--background)',
+                      borderColor: 'var(--primary)',
+                      color: 'var(--foreground)',
+                    }}
+                  />
+                </form>
+              )}
+
+              <div className="space-y-1">
+                {workspaces.map((ws) => {
+                  const selected = activeWorkspacePath?.toLowerCase() === ws.path.toLowerCase();
+                  const wsSessions = filteredSessions.filter(
+                    (s) => isProjectSession(s) && s.cwd.toLowerCase() === ws.path.toLowerCase()
+                  );
+                  const isCollapsed = Boolean(ws.sidebarCollapsed);
+
+                  return (
+                    <div key={ws.id} className="space-y-0.5">
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        aria-expanded={!isCollapsed}
+                        onClick={() => {
+                          setActiveWorkspacePath(ws.path);
+                          void updateWorkspace(ws.id, { sidebarCollapsed: !isCollapsed });
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setActiveWorkspacePath(ws.path);
+                            void updateWorkspace(ws.id, { sidebarCollapsed: !isCollapsed });
+                          }
+                        }}
+                        className="group/ws flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-colors hover:bg-[var(--interactive-hover)]"
+                        style={{
+                          backgroundColor: selected ? 'var(--interactive-active)' : undefined,
+                        }}
+                        title={`${ws.path}（点击整行展开/折叠）`}
+                      >
+                        <span
+                          className="inline-flex shrink-0 p-0.5"
+                          style={{ color: 'var(--muted-foreground)' }}
+                        >
+                          {isCollapsed ? (
+                            <ChevronRight className="h-3 w-3" />
+                          ) : (
+                            <ChevronDown className="h-3 w-3" />
+                          )}
+                        </span>
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: ws.color }}
+                        />
+                        <span
+                          className="min-w-0 flex-1 truncate text-[13px] font-medium"
+                          style={{ color: selected ? 'var(--foreground)' : 'var(--fg-secondary)' }}
+                        >
+                          {ws.name}
+                        </span>
+
+                        <div
+                          className="hidden shrink-0 items-center gap-0.5 group-hover/ws:flex"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isCollapsed) void updateWorkspace(ws.id, { sidebarCollapsed: false });
+                              startNewDraft({ scope: 'project', cwd: ws.path });
+                            }}
+                            className="rounded p-0.5 hover:bg-[var(--interactive-active)]"
+                            style={{ color: 'var(--primary)' }}
+                            title="在此项目新建会话"
+                          >
+                            <Plus className="h-3 w-3" />
+                          </button>
+                          {workspaces.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => void removeWorkspace(ws.id)}
+                              className="rounded p-0.5 hover:bg-[var(--interactive-active)]"
+                              style={{ color: 'var(--muted-foreground)' }}
+                              title="移除项目"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <AnimatePresence initial={false}>
+                        {!isCollapsed && (
+                          <motion.div
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: 'auto', opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            transition={FRAMER_LAYOUT_TRANSITION}
+                            className="overflow-hidden"
+                          >
+                            {wsSessions.length > 0 ? (
+                              <div
+                                className="ml-3.5 space-y-0.5 border-l pl-1.5"
+                                style={{ borderColor: 'var(--divider)' }}
+                              >
+                                {wsSessions.slice(0, 8).map((s) => (
+                                  <SessionRow key={s.id} session={s} compact />
+                                ))}
+                              </div>
+                            ) : (
+                              <div
+                                className="ml-5 py-1 text-[11.5px]"
+                                style={{ color: 'var(--muted-foreground)' }}
+                              >
+                                暂无项目会话
+                              </div>
+                            )}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  );
+                })}
+              </div>
+            </SidebarSectionBlock>
+          );
+        })}
       </div>
 
       {/* Footer */}
@@ -747,7 +712,7 @@ export function Sidebar() {
         </button>
       </div>
 
-      {/* Drag-to-resize handle */}
+      {/* Drag-to-resize sidebar width handle */}
       <div
         onMouseDown={handleResizeStart}
         className="absolute inset-y-0 right-0 w-1 cursor-col-resize transition-colors hover:bg-[var(--primary-muted)]"

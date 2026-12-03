@@ -172,10 +172,13 @@ export interface TouchedFile {
   updatedAt: number;
 }
 
+export type SessionScope = 'chat' | 'project';
+
 export interface ChatSession {
   id: string;
   title: string;
   cwd: string;
+  scope?: SessionScope;
   createdAt: number;
   updatedAt: number;
   archived?: boolean;
@@ -192,12 +195,21 @@ export interface ChatSession {
   busy: boolean;
 }
 
+export interface AcpSessionDefaults {
+  currentModeId?: string;
+  availableModes: AcpModeOption[];
+  currentModelId?: string;
+  availableModels: AcpModelOption[];
+  configOptions: AcpConfigOption[];
+}
+
 export interface BridgeStatus {
   state: 'disconnected' | 'starting' | 'connected' | 'error';
   agyPath: string;
   agentInfo?: { name?: string; title?: string; version?: string };
   protocolVersion?: number;
   authMethods?: Array<{ id: string; name: string; description?: string }>;
+  defaults?: AcpSessionDefaults;
   error?: string;
   stderrTail: string[];
 }

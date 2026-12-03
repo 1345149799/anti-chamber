@@ -7,6 +7,7 @@ import type {
   AcpConfigOption,
   AcpModeOption,
   AcpModelOption,
+  AcpSessionDefaults,
   BridgeStatus,
   ChatMessage,
   ChatSession,
@@ -14,6 +15,7 @@ import type {
   PendingPermission,
   PlanEntry,
   PromptAttachment,
+  SessionScope,
   ToolCallBlock,
   TouchedFile,
 } from '../src/types.js';
@@ -182,6 +184,9 @@ export class AcpBridge extends EventEmitter {
           ? (initResult.authMethods as BridgeStatus['authMethods'])
           : undefined,
       });
+
+      // Silently probe default models/modes/configOptions once so Draft mode always has full controls even with 0 sessions
+      void this.probeDefaults();
 
       return this.status;
     } catch (err) {
@@ -587,7 +592,38 @@ export class AcpBridge extends EventEmitter {
     }));
   }
 
-  async createSession(cwd: string): Promise<ChatSession> {
+  private async probeDefaults(): Promise<void> {
+    try {
+      const res = (await this.sendRequest(
+        'session/new',
+        { cwd: process.cwd(), mcpServers: [] },
+        15000
+      )) as Record<string, unknown>;
+      const modes = this.parseModes(res.modes);
+      const models = this.parseModels(res.models);
+      const configOptions = this.parseConfigOptions(res.configOptions);
+      const defaults: AcpSessionDefaults = {
+        currentModeId: modes.currentModeId,
+        availableModes: modes.availableModes,
+        currentModelId: models.currentModelId,
+        availableModels: models.availableModels,
+        configOptions,
+      };
+      this.updateStatus({ defaults });
+    } catch {
+      // Non-fatal: user may not be logged in yet
+    }
+  }
+
+  async createSession(
+    cwd: string,
+    scope: SessionScope = 'chat',
+    initialPrefs?: {
+      modeId?: string;
+      modelId?: string;
+      configValues?: Record<string, string>;
+    }
+  ): Promise<ChatSession> {
     if (this.status.state !== 'connected') {
       await this.connect();
     }
@@ -602,10 +638,22 @@ export class AcpBridge extends EventEmitter {
     const models = this.parseModels(res.models);
     const configOptions = this.parseConfigOptions(res.configOptions);
 
+    // Keep status.defaults fresh whenever a session is created
+    this.updateStatus({
+      defaults: {
+        currentModeId: modes.currentModeId,
+        availableModes: modes.availableModes,
+        currentModelId: models.currentModelId,
+        availableModels: models.availableModels,
+        configOptions,
+      },
+    });
+
     const session: ChatSession = {
       id: sessionId,
       title: '新对话',
       cwd,
+      scope,
       createdAt: Date.now(),
       updatedAt: Date.now(),
       archived: false,
@@ -622,8 +670,38 @@ export class AcpBridge extends EventEmitter {
     };
 
     this.sessions.set(session.id, session);
+
+    // Apply any model/mode/config options chosen while in Draft mode before first prompt
+    if (initialPrefs) {
+      if (initialPrefs.configValues && Object.keys(initialPrefs.configValues).length > 0) {
+        for (const [configId, value] of Object.entries(initialPrefs.configValues)) {
+          const opt = session.configOptions.find((c) => c.id === configId);
+          if (opt && value && opt.currentValue !== value) {
+            try {
+              await this.setSessionConfig(session.id, configId, value);
+            } catch {
+              // ignore unsupported draft override
+            }
+          }
+        }
+      }
+      if (initialPrefs.modeId && session.currentModeId !== initialPrefs.modeId) {
+        try {
+          await this.setSessionMode(session.id, initialPrefs.modeId);
+        } catch {
+          // ignore
+        }
+      }
+      if (initialPrefs.modelId && session.currentModelId !== initialPrefs.modelId) {
+        try {
+          await this.setSessionModel(session.id, initialPrefs.modelId);
+        } catch {
+          // ignore
+        }
+      }
+    }
+
     this.emit('session_updated', session);
-    this.schedulePersist();
     return session;
   }
 

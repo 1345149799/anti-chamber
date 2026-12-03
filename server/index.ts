@@ -218,7 +218,11 @@ app.delete('/api/workspaces/:id', (req, res) => {
 app.post('/api/sessions', async (req, res) => {
   try {
     const cwd = String(req.body?.cwd || settings.defaultCwd || process.cwd());
-    const session = await bridge.createSession(cwd);
+    const scope = req.body?.scope === 'project' ? 'project' : 'chat';
+    const initialPrefs = req.body?.initialPrefs as
+      | { modeId?: string; modelId?: string; configValues?: Record<string, string> }
+      | undefined;
+    const session = await bridge.createSession(cwd, scope, initialPrefs);
     res.json({ ok: true, session });
   } catch (err) {
     res.status(500).json({ ok: false, error: err instanceof Error ? err.message : String(err) });

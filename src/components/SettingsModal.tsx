@@ -407,7 +407,7 @@ export function SettingsModal() {
                           侧栏多功能分组（sidebarSections）
                         </div>
                         <p className="mt-0.5" style={{ color: 'var(--muted-foreground)' }}>
-                          可在侧栏直接拖拽抓手重排顺序，或在此创建自定义筛选分组（独立保存在 ~/.config/anti-chamber/）。
+                          在此查看内置分区或创建自定义筛选分组（独立保存在 ~/.config/anti-chamber/）。
                         </p>
                       </div>
                       <button

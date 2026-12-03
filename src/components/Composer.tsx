@@ -19,8 +19,12 @@ import { ComposerSelect } from './chat/ComposerSelect';
 
 export function Composer() {
   const {
+    status,
     sessions,
     activeSessionId,
+    draftModeId,
+    draftModelId,
+    draftConfigValues,
     sendPrompt,
     cancelPrompt,
     setMode,
@@ -39,7 +43,7 @@ export function Composer() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
-  const controlSession = activeSession || sessions[0] || null;
+  const controlSource = activeSession || status.defaults || sessions[0] || null;
   const busy = Boolean(activeSession?.busy);
 
   // Fetch @file matches whenever mentionQuery changes
@@ -343,7 +347,7 @@ export function Composer() {
               </button>
 
               {(() => {
-                const cfgList = (controlSession?.configOptions || []).filter(
+                const cfgList = (controlSource?.configOptions || []).filter(
                   (c) => Array.isArray(c.options) && c.options.length > 0
                 );
                 const hasCfgMode = cfgList.some((c) => c.category === 'mode' || c.id === 'mode');
@@ -352,11 +356,14 @@ export function Composer() {
                 return (
                   <>
                     {/* Legacy Mode selector (only if not duplicated in configOptions) */}
-                    {controlSession && !hasCfgMode && controlSession.availableModes.length > 0 && (
+                    {controlSource && !hasCfgMode && controlSource.availableModes.length > 0 && (
                       <ComposerSelect
                         title="运行模式"
-                        value={controlSession.currentModeId || controlSession.availableModes[0].id}
-                        options={controlSession.availableModes.map((m) => ({
+                        value={
+                          (activeSession ? activeSession.currentModeId : draftModeId || controlSource.currentModeId) ||
+                          controlSource.availableModes[0].id
+                        }
+                        options={controlSource.availableModes.map((m) => ({
                           value: m.id,
                           label: m.name,
                           description: m.description,
@@ -366,11 +373,14 @@ export function Composer() {
                     )}
 
                     {/* Legacy Model selector (only if not duplicated in configOptions) */}
-                    {controlSession && !hasCfgModel && controlSession.availableModels.length > 0 && (
+                    {controlSource && !hasCfgModel && controlSource.availableModels.length > 0 && (
                       <ComposerSelect
                         title="模型"
-                        value={controlSession.currentModelId || controlSession.availableModels[0].id}
-                        options={controlSession.availableModels.map((m) => ({
+                        value={
+                          (activeSession ? activeSession.currentModelId : draftModelId || controlSource.currentModelId) ||
+                          controlSource.availableModels[0].id
+                        }
+                        options={controlSource.availableModels.map((m) => ({
                           value: m.id,
                           label: m.name,
                           description: m.description,
@@ -386,12 +396,15 @@ export function Composer() {
                         cfg.id === 'model' ||
                         cfg.category === 'mode' ||
                         cfg.id === 'mode';
+                      const resolvedValue = activeSession
+                        ? cfg.currentValue || cfg.options![0].value
+                        : draftConfigValues[cfg.id] || cfg.currentValue || cfg.options![0].value;
                       return (
                         <ComposerSelect
                           key={cfg.id}
                           title={cfg.name}
                           prefix={compactLabel ? undefined : cfg.name}
-                          value={cfg.currentValue || cfg.options![0].value}
+                          value={resolvedValue}
                           options={cfg.options!.map((opt) => ({
                             value: opt.value,
                             label: opt.name,
