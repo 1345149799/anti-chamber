@@ -1,4 +1,4 @@
-// Persistent right-edge context surface rail (ported from OpenChamber ContextPanelRail)
+// Persistent right-edge context surface rail (each button toggles a side-by-side strip beside Chat)
 
 import { motion } from 'framer-motion';
 import {
@@ -7,20 +7,18 @@ import {
   GitBranch,
   GitCompareArrows,
   Globe,
-  MessageSquare,
   Terminal,
 } from 'lucide-react';
 import { FRAMER_LAYOUT_TRANSITION } from '../../lib/motion/springs';
 import { useChamberStore } from '../../store/useChamberStore';
-import type { WorkspaceSurfaceTab } from '../../types';
+import type { ContextPanelKind } from '../../types';
 
 const RAIL_ITEMS: Array<{
-  id: WorkspaceSurfaceTab;
+  id: ContextPanelKind;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   placeholder?: boolean;
 }> = [
-  { id: 'chat', label: '对话 (Chat)', icon: MessageSquare },
   { id: 'files', label: '文件 (Files)', icon: FolderTree, placeholder: true },
   { id: 'diff', label: '变更 (Diff)', icon: GitCompareArrows, placeholder: true },
   { id: 'terminal', label: '终端 (Terminal)', icon: Terminal, placeholder: true },
@@ -30,7 +28,7 @@ const RAIL_ITEMS: Array<{
 ];
 
 export function RightRail() {
-  const { activeSurfaceTab, setActiveSurfaceTab } = useChamberStore();
+  const { activeContextPanel, toggleContextPanel } = useChamberStore();
 
   return (
     <nav
@@ -43,7 +41,7 @@ export function RightRail() {
     >
       {RAIL_ITEMS.map((item) => {
         const Icon = item.icon;
-        const isActive = activeSurfaceTab === item.id;
+        const isActive = activeContextPanel === item.id;
         return (
           <div key={item.id} className="group relative flex w-full items-center justify-center">
             {isActive && (
@@ -57,9 +55,9 @@ export function RightRail() {
 
             <button
               type="button"
-              onClick={() => setActiveSurfaceTab(item.id)}
+              onClick={() => toggleContextPanel(item.id)}
               aria-label={item.label}
-              aria-current={isActive ? 'page' : undefined}
+              aria-pressed={isActive}
               className="relative flex h-8 w-8 items-center justify-center rounded-lg transition-colors"
               style={{
                 backgroundColor: isActive ? 'var(--user-bubble-bg)' : 'transparent',
@@ -75,9 +73,8 @@ export function RightRail() {
               <Icon className="h-[17px] w-[17px]" />
             </button>
 
-            {/* Left-anchored floating tooltip */}
             <div
-              className="oc-floating pointer-events-none absolute right-full mr-2 z-40 whitespace-nowrap rounded-md border px-2 py-1 text-[11.5px] opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+              className="oc-floating pointer-events-none absolute right-full z-40 mr-2 whitespace-nowrap rounded-md border px-2 py-1 text-[11.5px] opacity-0 transition-opacity duration-150 group-hover:opacity-100"
               style={{
                 backgroundColor: 'var(--popover)',
                 borderColor: 'var(--oc-edge)',

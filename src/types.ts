@@ -1,6 +1,6 @@
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type UiFontWeight = 'regular' | 'balanced' | 'medium';
-export type WorkspaceSurfaceTab = 'chat' | 'files' | 'diff' | 'terminal' | 'worktrees' | 'browser' | 'pages';
+export type ContextPanelKind = 'files' | 'diff' | 'terminal' | 'worktrees' | 'browser' | 'pages';
 
 export type BuiltinSidebarSectionId = 'pages' | 'chats' | 'pinned' | 'work' | 'projects';
 

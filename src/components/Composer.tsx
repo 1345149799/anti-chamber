@@ -39,6 +39,7 @@ export function Composer() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
+  const controlSession = activeSession || sessions[0] || null;
   const busy = Boolean(activeSession?.busy);
 
   // Fetch @file matches whenever mentionQuery changes
@@ -342,7 +343,7 @@ export function Composer() {
               </button>
 
               {(() => {
-                const cfgList = (activeSession?.configOptions || []).filter(
+                const cfgList = (controlSession?.configOptions || []).filter(
                   (c) => Array.isArray(c.options) && c.options.length > 0
                 );
                 const hasCfgMode = cfgList.some((c) => c.category === 'mode' || c.id === 'mode');
@@ -351,11 +352,11 @@ export function Composer() {
                 return (
                   <>
                     {/* Legacy Mode selector (only if not duplicated in configOptions) */}
-                    {activeSession && !hasCfgMode && activeSession.availableModes.length > 0 && (
+                    {controlSession && !hasCfgMode && controlSession.availableModes.length > 0 && (
                       <ComposerSelect
                         title="运行模式"
-                        value={activeSession.currentModeId || activeSession.availableModes[0].id}
-                        options={activeSession.availableModes.map((m) => ({
+                        value={controlSession.currentModeId || controlSession.availableModes[0].id}
+                        options={controlSession.availableModes.map((m) => ({
                           value: m.id,
                           label: m.name,
                           description: m.description,
@@ -365,11 +366,11 @@ export function Composer() {
                     )}
 
                     {/* Legacy Model selector (only if not duplicated in configOptions) */}
-                    {activeSession && !hasCfgModel && activeSession.availableModels.length > 0 && (
+                    {controlSession && !hasCfgModel && controlSession.availableModels.length > 0 && (
                       <ComposerSelect
                         title="模型"
-                        value={activeSession.currentModelId || activeSession.availableModels[0].id}
-                        options={activeSession.availableModels.map((m) => ({
+                        value={controlSession.currentModelId || controlSession.availableModels[0].id}
+                        options={controlSession.availableModels.map((m) => ({
                           value: m.id,
                           label: m.name,
                           description: m.description,

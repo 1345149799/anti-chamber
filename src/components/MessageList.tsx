@@ -324,12 +324,12 @@ export function MessageList() {
 
   if (!activeSession || visibleMessages.length === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10">
+      <div className="@container flex min-w-0 flex-1 flex-col items-center justify-center overflow-x-hidden overflow-y-auto px-5 py-10">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={FRAMER_POPUP_TRANSITION}
-          className="oc-chat-col max-w-xl space-y-5"
+          className="w-full max-w-xl space-y-5"
         >
           <div className="flex items-center gap-3">
             <div
@@ -395,7 +395,7 @@ export function MessageList() {
           )}
 
           {/* OpenChamber DraftPresetChips */}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 @md:grid-cols-2">
             {[
               { title: '代码架构总览', prompt: '梳理当前项目的目录结构、核心模块与数据流向' },
               { title: 'Git 变更体检', prompt: '检查当前工作区的 Git 状态与未提交改动，指出潜在风险' },

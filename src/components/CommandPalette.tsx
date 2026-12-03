@@ -24,7 +24,7 @@ export function CommandPalette() {
     sidebarOpen,
     workStatusOpen,
     setActiveSession,
-    createSession,
+    startNewDraft,
     setSidebarOpen,
     setWorkStatusOpen,
     openSettings,
@@ -90,7 +90,7 @@ export function CommandPalette() {
                   <Command.Item
                     onSelect={() => {
                       close();
-                      void createSession();
+                      startNewDraft();
                     }}
                     className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 aria-selected:bg-[var(--user-bubble-bg)]"
                   >

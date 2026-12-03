@@ -124,13 +124,15 @@ export function loadPersistedSessions(): ChatSession[] {
   try {
     const parsed = JSON.parse(fs.readFileSync(SESSIONS_FILE, 'utf8'));
     if (!Array.isArray(parsed)) return [];
-    return parsed.map((s: ChatSession) => ({
-      ...s,
-      busy: false,
-      messages: (s.messages || []).filter(
-        (m) => !(m.role === 'assistant' && m.blocks.length === 0 && !m.error)
-      ),
-    }));
+    return parsed
+      .map((s: ChatSession) => ({
+        ...s,
+        busy: false,
+        messages: (s.messages || []).filter(
+          (m) => !(m.role === 'assistant' && m.blocks.length === 0 && !m.error)
+        ),
+      }))
+      .filter((s: ChatSession) => s.messages.length > 0);
   } catch {
     return [];
   }
@@ -138,18 +140,21 @@ export function loadPersistedSessions(): ChatSession[] {
 
 export function savePersistedSessions(sessions: ChatSession[]): void {
   ensureDir();
-  const trimmed = sessions.slice(0, 100).map((s) => ({
-    ...s,
-    busy: false,
-    messages: s.messages.map((m) => ({
-      ...m,
-      streaming: false,
-      attachments: m.attachments?.map((a) =>
-        a.kind === 'image' && a.dataUrl && a.dataUrl.length > 200_000
-          ? { ...a, dataUrl: undefined }
-          : a
-      ),
-    })),
-  }));
+  const trimmed = sessions
+    .filter((s) => s.messages.some((m) => m.role === 'user' || m.blocks.length > 0 || Boolean(m.error)))
+    .slice(0, 100)
+    .map((s) => ({
+      ...s,
+      busy: false,
+      messages: s.messages.map((m) => ({
+        ...m,
+        streaming: false,
+        attachments: m.attachments?.map((a) =>
+          a.kind === 'image' && a.dataUrl && a.dataUrl.length > 200_000
+            ? { ...a, dataUrl: undefined }
+            : a
+        ),
+      })),
+    }));
   fs.writeFileSync(SESSIONS_FILE, JSON.stringify(trimmed, null, 2), 'utf8');
 }

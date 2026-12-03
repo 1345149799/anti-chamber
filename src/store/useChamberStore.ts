@@ -6,6 +6,7 @@ import type {
   AppSettings,
   BridgeStatus,
   ChatSession,
+  ContextPanelKind,
   CustomSidebarSection,
   PendingPermission,
   PromptAttachment,
@@ -14,7 +15,6 @@ import type {
   ThemeMode,
   WorkStatusSectionId,
   WorkspaceFileMatch,
-  WorkspaceSurfaceTab,
 } from '../types';
 
 export type SettingsTabId =
@@ -37,9 +37,9 @@ interface ChamberState {
   settings: AppSettings | null;
   sessions: ChatSession[];
   activeSessionId: string | null;
-  openTabIds: string[];
   activeWorkspacePath: string | null;
-  activeSurfaceTab: WorkspaceSurfaceTab;
+  activeContextPanel: ContextPanelKind | null;
+  contextPanelWidth: number;
   pendingPermissions: PendingPermission[];
 
   sidebarOpen: boolean;
@@ -57,9 +57,11 @@ interface ChamberState {
 
   init: () => void;
   setActiveSession: (id: string | null) => void;
-  closeSessionTab: (id: string) => void;
+  startNewDraft: (cwd?: string) => void;
   setActiveWorkspacePath: (cwd: string | null) => void;
-  setActiveSurfaceTab: (tab: WorkspaceSurfaceTab) => void;
+  toggleContextPanel: (panel: ContextPanelKind) => void;
+  closeContextPanel: () => void;
+  setContextPanelWidth: (width: number) => void;
   setSidebarOpen: (open: boolean) => void;
   toggleSectionCollapsed: (sectionId: string) => void;
   setShowArchived: (show: boolean) => void;
@@ -127,9 +129,9 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
   settings: null,
   sessions: [],
   activeSessionId: null,
-  openTabIds: [],
   activeWorkspacePath: null,
-  activeSurfaceTab: 'chat',
+  activeContextPanel: null,
+  contextPanelWidth: 360,
   pendingPermissions: [],
 
   sidebarOpen: true,
@@ -186,20 +188,23 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
             }));
           } else if (event.type === 'sessions') {
             set((s) => {
+              const nonEmpty = event.sessions.filter(
+                (x) => x.busy || x.messages.some((m) => m.role === 'user' || m.blocks.length > 0 || Boolean(m.error))
+              );
               const active =
-                s.activeSessionId && event.sessions.some((x) => x.id === s.activeSessionId)
+                s.activeSessionId && nonEmpty.some((x) => x.id === s.activeSessionId)
                   ? s.activeSessionId
-                  : event.sessions.find((x) => !x.archived)?.id ?? null;
-              const openTabIds =
-                s.openTabIds.length > 0
-                  ? s.openTabIds.filter((id) => event.sessions.some((x) => x.id === id))
-                  : active
-                    ? [active]
-                    : [];
-              return { sessions: event.sessions, activeSessionId: active, openTabIds };
+                  : nonEmpty.find((x) => !x.archived)?.id ?? null;
+              return { sessions: nonEmpty, activeSessionId: active };
             });
           } else if (event.type === 'session_updated') {
             set((s) => {
+              const isPopulated =
+                event.session.busy ||
+                event.session.messages.some((m) => m.role === 'user' || m.blocks.length > 0 || Boolean(m.error));
+              if (!isPopulated && event.session.id !== s.activeSessionId) {
+                return s;
+              }
               const idx = s.sessions.findIndex((x) => x.id === event.session.id);
               const next =
                 idx >= 0
@@ -211,13 +216,11 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
           } else if (event.type === 'session_deleted') {
             set((s) => {
               const next = s.sessions.filter((x) => x.id !== event.sessionId);
-              const openTabIds = s.openTabIds.filter((id) => id !== event.sessionId);
               return {
                 sessions: next,
-                openTabIds,
                 activeSessionId:
                   s.activeSessionId === event.sessionId
-                    ? openTabIds[0] ?? next.find((x) => !x.archived)?.id ?? null
+                    ? next.find((x) => !x.archived)?.id ?? null
                     : s.activeSessionId,
               };
             });
@@ -253,26 +256,26 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
     });
   },
 
-  setActiveSession: (id) =>
+  setActiveSession: (id) => set({ activeSessionId: id }),
+
+  startNewDraft: (cwd) =>
     set((s) => ({
-      activeSessionId: id,
-      activeSurfaceTab: 'chat',
-      openTabIds: id
-        ? s.openTabIds.includes(id)
-          ? s.openTabIds
-          : [...s.openTabIds, id].slice(-8)
-        : s.openTabIds,
+      activeSessionId: null,
+      activeWorkspacePath: cwd || s.activeWorkspacePath,
     })),
 
-  closeSessionTab: (id) =>
-    set((s) => {
-      const nextTabs = s.openTabIds.filter((tid) => tid !== id);
-      const nextActive = s.activeSessionId === id ? nextTabs[nextTabs.length - 1] ?? null : s.activeSessionId;
-      return { openTabIds: nextTabs, activeSessionId: nextActive };
-    }),
-
   setActiveWorkspacePath: (cwd) => set({ activeWorkspacePath: cwd }),
-  setActiveSurfaceTab: (tab) => set({ activeSurfaceTab: tab }),
+
+  toggleContextPanel: (panel) =>
+    set((s) => ({
+      activeContextPanel: s.activeContextPanel === panel ? null : panel,
+    })),
+
+  closeContextPanel: () => set({ activeContextPanel: null }),
+
+  setContextPanelWidth: (width) =>
+    set({ contextPanelWidth: Math.max(260, Math.min(640, Math.round(width))) }),
+
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
   toggleSectionCollapsed: (sectionId) =>
     set((s) => ({
@@ -337,8 +340,6 @@ export const useChamberStore = create<ChamberState>((set, get) => ({
     const session = data.session as ChatSession;
     set((s) => ({
       activeSessionId: session.id,
-      activeSurfaceTab: 'chat',
-      openTabIds: [...s.openTabIds.filter((id) => id !== session.id), session.id].slice(-8),
       sessions: [session, ...s.sessions.filter((x) => x.id !== session.id)],
     }));
     return session;

@@ -3,7 +3,7 @@ import { AnimatePresence } from 'framer-motion';
 import { Toaster } from 'sonner';
 import { CommandPalette } from './components/CommandPalette';
 import { Composer } from './components/Composer';
-import { PlaceholderSurface } from './components/layout/PlaceholderSurface';
+import { ContextPanelPane } from './components/layout/ContextPanelPane';
 import { RightRail } from './components/layout/RightRail';
 import { WorkStatusPanel } from './components/layout/WorkStatusPanel';
 import { MessageList } from './components/MessageList';
@@ -18,7 +18,6 @@ export default function App() {
     init,
     sidebarOpen,
     workStatusOpen,
-    activeSurfaceTab,
     commandPaletteOpen,
     settingsOpen,
     setSidebarOpen,
@@ -67,29 +66,27 @@ export default function App() {
 
   return (
     <div className="flex h-full w-full overflow-hidden" style={{ backgroundColor: 'var(--background)' }}>
+      {/* Strip 1: Left Multi-Function Sidebar */}
       <AnimatePresence initial={false}>{sidebarOpen && <Sidebar />}</AnimatePresence>
 
       <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopBar />
 
+        {/* Horizontal multi-strip workspace: Chat always visible + WorkStatus strip + ContextPanel strip + Persistent RightRail */}
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          <div className="relative flex min-w-0 flex-1 overflow-hidden">
-            <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-              {activeSurfaceTab === 'chat' ? (
-                <>
-                  <MessageList />
-                  <Composer />
-                </>
-              ) : (
-                <PlaceholderSurface tab={activeSurfaceTab} />
-              )}
-            </div>
-
-            {/* Auto-sizing floating WorkStatus card: docks self-start on wide screens (no overlap), overlays on narrow screens */}
-            <WorkStatusPanel />
+          {/* Strip 2: Core Chat Column (always visible, dynamically squeezed by right strips) */}
+          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            <MessageList />
+            <Composer />
           </div>
 
-          {/* Persistent right-edge workspace rail */}
+          {/* Strip 3: Auto-height WorkStatus card (squeezes Chat when open) */}
+          <WorkStatusPanel />
+
+          {/* Strip 4: Dynamic ContextPanel strip (Files/Diff/Terminal/Worktrees/Browser/Pages — squeezes Chat, never replaces it) */}
+          <ContextPanelPane />
+
+          {/* Strip 5: Persistent far-right icon rail */}
           <RightRail />
         </div>
       </main>

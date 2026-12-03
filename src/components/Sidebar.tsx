@@ -154,8 +154,8 @@ export function Sidebar() {
     toggleSectionCollapsed,
     setShowArchived,
     setActiveWorkspacePath,
-    setActiveSurfaceTab,
-    createSession,
+    toggleContextPanel,
+    startNewDraft,
     addWorkspace,
     updateWorkspace,
     removeWorkspace,
@@ -185,6 +185,9 @@ export function Sidebar() {
   const filteredSessions = useMemo(() => {
     const q = query.trim().toLowerCase();
     return sessions.filter((s) => {
+      const hasContent =
+        s.busy || s.messages.some((m) => m.role === 'user' || m.blocks.length > 0 || Boolean(m.error));
+      if (!hasContent) return false;
       if (!showArchived && s.archived) return false;
       if (q && !s.title.toLowerCase().includes(q) && !s.cwd.toLowerCase().includes(q)) {
         return false;
@@ -329,13 +332,13 @@ export function Sidebar() {
           </button>
           <button
             type="button"
-            onClick={() => void createSession()}
+            onClick={() => startNewDraft()}
             className="oc-btn-surface inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-opacity hover:opacity-90"
             style={{
               backgroundColor: 'var(--background)',
               color: 'var(--primary)',
             }}
-            title="新建对话"
+            title="新建对话（发消息后才会出现在列表）"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>新建</span>
@@ -453,7 +456,7 @@ export function Sidebar() {
                     <div className="space-y-0.5">
                       <button
                         type="button"
-                        onClick={() => setActiveSurfaceTab('pages')}
+                        onClick={() => toggleContextPanel('pages')}
                         className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-[var(--interactive-hover)]"
                         style={{ color: 'var(--fg-secondary)' }}
                       >
@@ -602,20 +605,28 @@ export function Sidebar() {
                       return (
                         <div key={ws.id} className="space-y-0.5">
                           <div
-                            onClick={() => setActiveWorkspacePath(ws.path)}
+                            role="button"
+                            tabIndex={0}
+                            aria-expanded={!isCollapsed}
+                            onClick={() => {
+                              setActiveWorkspacePath(ws.path);
+                              void updateWorkspace(ws.id, { sidebarCollapsed: !isCollapsed });
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setActiveWorkspacePath(ws.path);
+                                void updateWorkspace(ws.id, { sidebarCollapsed: !isCollapsed });
+                              }
+                            }}
                             className="group/ws flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-colors hover:bg-[var(--interactive-hover)]"
                             style={{
                               backgroundColor: selected ? 'var(--interactive-active)' : undefined,
                             }}
-                            title={ws.path}
+                            title={`${ws.path}（点击整行展开/折叠）`}
                           >
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void updateWorkspace(ws.id, { sidebarCollapsed: !isCollapsed });
-                              }}
-                              className="shrink-0 p-0.5"
+                            <span
+                              className="inline-flex shrink-0 p-0.5"
                               style={{ color: 'var(--muted-foreground)' }}
                             >
                               {isCollapsed ? (
@@ -623,7 +634,7 @@ export function Sidebar() {
                               ) : (
                                 <ChevronDown className="h-3 w-3" />
                               )}
-                            </button>
+                            </span>
                             <span
                               className="h-2 w-2 shrink-0 rounded-full"
                               style={{ backgroundColor: ws.color }}
@@ -641,7 +652,7 @@ export function Sidebar() {
                             >
                               <button
                                 type="button"
-                                onClick={() => void createSession(ws.path)}
+                                onClick={() => startNewDraft(ws.path)}
                                 className="rounded p-0.5 hover:bg-[var(--interactive-active)]"
                                 style={{ color: 'var(--primary)' }}
                                 title="在此目录新建会话"
@@ -662,16 +673,35 @@ export function Sidebar() {
                             </div>
                           </div>
 
-                          {!isCollapsed && wsSessions.length > 0 && (
-                            <div
-                              className="ml-3.5 space-y-0.5 border-l pl-1.5"
-                              style={{ borderColor: 'var(--divider)' }}
-                            >
-                              {wsSessions.slice(0, 6).map((s) => (
-                                <SessionRow key={s.id} session={s} compact />
-                              ))}
-                            </div>
-                          )}
+                          <AnimatePresence initial={false}>
+                            {!isCollapsed && (
+                              <motion.div
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: 'auto', opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                transition={FRAMER_LAYOUT_TRANSITION}
+                                className="overflow-hidden"
+                              >
+                                {wsSessions.length > 0 ? (
+                                  <div
+                                    className="ml-3.5 space-y-0.5 border-l pl-1.5"
+                                    style={{ borderColor: 'var(--divider)' }}
+                                  >
+                                    {wsSessions.slice(0, 8).map((s) => (
+                                      <SessionRow key={s.id} session={s} compact />
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <div
+                                    className="ml-5 py-1 text-[11.5px]"
+                                    style={{ color: 'var(--muted-foreground)' }}
+                                  >
+                                    暂无会话
+                                  </div>
+                                )}
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
                         </div>
                       );
                     })}

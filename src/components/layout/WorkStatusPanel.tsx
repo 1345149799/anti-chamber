@@ -222,17 +222,20 @@ export function WorkStatusPanel() {
       {workStatusOpen && (
         <motion.aside
           aria-label="工作状态悬浮卡片"
-          initial={{ opacity: 0, y: -8, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -6, scale: 0.97 }}
-          transition={FRAMER_POPUP_TRANSITION}
-          style={{
-            transformOrigin: 'top right',
-            backgroundColor: 'color-mix(in srgb, var(--popover) 92%, transparent)',
-            borderColor: 'var(--oc-edge)',
-          }}
-          className="oc-floating absolute top-3 right-3 z-20 flex max-h-[calc(100%-1.5rem)] w-[264px] shrink-0 flex-col self-start overflow-hidden rounded-[12px] border backdrop-blur-md select-none xl:static xl:mt-3 xl:mr-3 xl:z-10"
+          initial={{ width: 0, opacity: 0 }}
+          animate={{ width: 276, opacity: 1 }}
+          exit={{ width: 0, opacity: 0 }}
+          transition={FRAMER_LAYOUT_TRANSITION}
+          className="flex shrink-0 self-start overflow-hidden py-2.5 pr-2.5 pl-1 select-none"
+          style={{ maxHeight: '100%' }}
         >
+          <div
+            className="oc-floating relative flex max-h-[calc(100vh-4.5rem)] w-[264px] shrink-0 flex-col overflow-hidden rounded-[12px] border backdrop-blur-md"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--popover) 94%, transparent)',
+              borderColor: 'var(--oc-edge)',
+            }}
+          >
           {/* Floating card top-right controls: section visibility gear + close button */}
           <div className="absolute top-2 right-2 z-20 flex items-center gap-0.5">
             <div className="relative">
@@ -501,6 +504,7 @@ export function WorkStatusPanel() {
                 </div>
               </WorkStatusSection>
             )}
+          </div>
           </div>
         </motion.aside>
       )}
