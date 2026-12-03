@@ -1,0 +1,108 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { AppSettings, ChatSession } from '../src/types.js';
+
+const CONFIG_DIR = path.join(os.homedir(), '.config', 'anti-chamber');
+const SETTINGS_FILE = path.join(CONFIG_DIR, 'settings.json');
+const SESSIONS_FILE = path.join(CONFIG_DIR, 'sessions.json');
+
+const WORKSPACE_COLORS = ['#195ce3', '#12a594', '#8e4ec6', '#30a46c', '#da7c47', '#d6a312'];
+
+export function detectAgyBinary(): string {
+  const candidates =
+    process.platform === 'win32'
+      ? [
+          path.join(os.homedir(), '.gemini', 'bin', 'agy.exe'),
+          path.join(os.homedir(), 'AppData', 'Local', 'Programs', 'Antigravity', 'bin', 'agy.exe'),
+          'agy.exe',
+          'agy',
+        ]
+      : [
+          path.join(os.homedir(), '.gemini', 'bin', 'agy'),
+          '/usr/local/bin/agy',
+          'agy',
+        ];
+
+  for (const candidate of candidates) {
+    if (path.isAbsolute(candidate) && fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return candidates[candidates.length - 1];
+}
+
+function ensureDir() {
+  fs.mkdirSync(CONFIG_DIR, { recursive: true });
+}
+
+export function loadSettings(): AppSettings {
+  ensureDir();
+  const defaultCwd = process.cwd();
+  const defaults: AppSettings = {
+    agyPath: detectAgyBinary(),
+    defaultCwd,
+    theme: 'system',
+    monoFont: 'Maple Mono NF CN',
+    workspaces: [
+      {
+        id: 'ws_default',
+        name: path.basename(defaultCwd) || defaultCwd,
+        path: defaultCwd,
+        color: WORKSPACE_COLORS[0],
+        addedAt: Date.now(),
+      },
+    ],
+  };
+
+  if (!fs.existsSync(SETTINGS_FILE)) {
+    saveSettings(defaults);
+    return defaults;
+  }
+
+  try {
+    const raw = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')) as Partial<AppSettings>;
+    return {
+      ...defaults,
+      ...raw,
+      agyPath: raw.agyPath?.trim() || defaults.agyPath,
+      workspaces: Array.isArray(raw.workspaces) && raw.workspaces.length > 0 ? raw.workspaces : defaults.workspaces,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveSettings(settings: AppSettings): AppSettings {
+  ensureDir();
+  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2), 'utf8');
+  return settings;
+}
+
+export function pickWorkspaceColor(index: number): string {
+  return WORKSPACE_COLORS[index % WORKSPACE_COLORS.length];
+}
+
+export function loadPersistedSessions(): ChatSession[] {
+  ensureDir();
+  if (!fs.existsSync(SESSIONS_FILE)) {
+    return [];
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(SESSIONS_FILE, 'utf8'));
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((s: ChatSession) => ({ ...s, busy: false }));
+  } catch {
+    return [];
+  }
+}
+
+export function savePersistedSessions(sessions: ChatSession[]): void {
+  ensureDir();
+  const trimmed = sessions.slice(0, 80).map((s) => ({
+    ...s,
+    busy: false,
+    messages: s.messages.map((m) => ({ ...m, streaming: false })),
+  }));
+  fs.writeFileSync(SESSIONS_FILE, JSON.stringify(trimmed, null, 2), 'utf8');
+}

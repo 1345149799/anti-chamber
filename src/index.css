@@ -1,0 +1,274 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   Anti-Chamber Theme Tokens
+   Light: OpenChamber `jetbrains-light`
+   Dark:  OpenChamber `openchamber-dark` (Vitesse + Flexoki warm ink)
+   ========================================================================== */
+
+:root {
+  --bg: #ffffff;
+  --fg: #2f3134;
+  --fg-secondary: #45474b;
+  --fg-muted: #696a6f;
+
+  --sidebar-bg: #f9f9f9;
+  --elevated-bg: #f5f5f5;
+  --subtle-bg: #f5f8fd;
+  --code-bg: #fcfcfc;
+
+  --primary: #195ce3;
+  --primary-hover: #2d61f0;
+  --primary-active: #0055ff;
+  --primary-muted: #3573f080;
+
+  --border: #dde0eadc;
+  --border-hover: #aeb3c2ad;
+  --divider: #e1e4eb;
+  --focus-ring: #0055ff40;
+  --selection: #dfe1e5;
+  --hover-bg: #0000000a;
+  --active-bg: #00000014;
+
+  --user-bubble-bg: #e7edfb;
+  --user-bubble-border: #d0def9;
+
+  --link: #006dcc;
+  --link-hover: #336ee7;
+  --inline-code: #067d17;
+  --quote: #757575;
+
+  --tool-border: #aeb3c247;
+  --diff-added-bg: #bee6be50;
+  --diff-added-fg: #077d18;
+  --diff-removed-bg: #ffd5cc50;
+  --diff-removed-fg: #ce0606;
+
+  --status-success: #077d18;
+  --status-success-bg: #e9f5e6;
+  --status-warning: #9d620a;
+  --status-warning-bg: #fff8dc;
+  --status-error: #ce0606;
+  --status-error-bg: #ffe8e8;
+  --status-info: #29769f;
+  --status-info-bg: #e7f4fb;
+
+  --font-sans: "Noto Sans SC", "Noto Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Maple Mono NF CN", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root.dark {
+  --bg: #120f0e;
+  --fg: #ebe7dc;
+  --fg-secondary: #d6d1c4;
+  --fg-muted: #9a978d;
+
+  --sidebar-bg: #0e0c0b;
+  --elevated-bg: #1b1918;
+  --subtle-bg: #171616;
+  --code-bg: #100e0d;
+
+  --primary: #da7c47;
+  --primary-hover: #eb8c57;
+  --primary-active: #fd9b66;
+  --primary-muted: #da7c4780;
+
+  --border: #242323bf;
+  --border-hover: #504e4c;
+  --divider: #302e2b;
+  --focus-ring: #da7c4755;
+  --selection: #c8c6c52b;
+  --hover-bg: #ffffff0f;
+  --active-bg: #ffffff1a;
+
+  --user-bubble-bg: #2d1c12;
+  --user-bubble-border: #4a2f1f;
+
+  --link: #5d99a9;
+  --link-hover: #6ba7b8;
+  --inline-code: #99b985;
+  --quote: #949187;
+
+  --tool-border: #302e2b73;
+  --diff-added-bg: #4d934e25;
+  --diff-added-fg: #76ad4f;
+  --diff-removed-bg: #e0605c25;
+  --diff-removed-fg: #da5b4a;
+
+  --status-success: #76ad4f;
+  --status-success-bg: rgba(118, 173, 79, 0.14);
+  --status-warning: #c67f13;
+  --status-warning-bg: rgba(198, 127, 19, 0.16);
+  --status-error: #da5b4a;
+  --status-error-bg: rgba(218, 91, 74, 0.16);
+  --status-info: #479fe6;
+  --status-info-bg: rgba(71, 159, 230, 0.14);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+code,
+pre,
+kbd,
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+::selection {
+  background-color: var(--selection);
+}
+
+/* Slim OpenChamber scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--fg-muted) 28%, transparent);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--fg-muted) 48%, transparent);
+}
+
+/* OpenChamber Markdown Prose */
+.oc-prose {
+  color: var(--fg);
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.oc-prose > *:first-child {
+  margin-top: 0;
+}
+
+.oc-prose > *:last-child {
+  margin-bottom: 0;
+}
+
+.oc-prose p {
+  margin: 0.55em 0;
+}
+
+.oc-prose h1,
+.oc-prose h2,
+.oc-prose h3,
+.oc-prose h4 {
+  font-weight: 600;
+  line-height: 1.35;
+  margin: 1em 0 0.45em;
+  color: var(--fg);
+}
+
+.oc-prose h1 {
+  font-size: 1.3em;
+}
+.oc-prose h2 {
+  font-size: 1.15em;
+}
+.oc-prose h3 {
+  font-size: 1.03em;
+}
+
+.oc-prose ul,
+.oc-prose ol {
+  margin: 0.45em 0;
+  padding-left: 1.4em;
+}
+
+.oc-prose ul {
+  list-style-type: disc;
+}
+
+.oc-prose ol {
+  list-style-type: decimal;
+}
+
+.oc-prose li {
+  margin: 0.2em 0;
+}
+
+.oc-prose a {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.oc-prose a:hover {
+  color: var(--link-hover);
+}
+
+.oc-prose :not(pre) > code {
+  color: var(--inline-code);
+  background-color: var(--code-bg);
+  border: 1px solid var(--divider);
+  border-radius: 5px;
+  padding: 0.1em 0.36em;
+  font-size: 0.88em;
+}
+
+.oc-prose pre {
+  background-color: var(--code-bg);
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  padding: 0.75rem 0.9rem;
+  overflow-x: auto;
+  margin: 0.65em 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.oc-prose pre code {
+  color: var(--fg);
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+}
+
+.oc-prose blockquote {
+  border-left: 3px solid var(--divider);
+  padding-left: 0.85rem;
+  margin: 0.6em 0;
+  color: var(--quote);
+}
+
+.oc-prose hr {
+  border: none;
+  border-top: 1px solid var(--divider);
+  margin: 0.9em 0;
+}
+
+.oc-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.7em 0;
+  font-size: 13px;
+}
+
+.oc-prose th,
+.oc-prose td {
+  border: 1px solid var(--divider);
+  padding: 0.4rem 0.65rem;
+  text-align: left;
+}
+
+.oc-prose th {
+  background-color: var(--elevated-bg);
+  font-weight: 600;
+}
