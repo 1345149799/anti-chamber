@@ -1,4 +1,4 @@
-// PowerTools-inspired Overview & Work Status Sidebar for Anti-Chamber
+// PowerTools-inspired Auto-Height Floating Overview Card for Anti-Chamber
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -6,18 +6,20 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Circle,
   ExternalLink,
   FileCode2,
   FileDiff,
   FileText,
+  FolderOpen,
   Image as ImageIcon,
   Loader2,
-  MessageSquarePlus,
   MoreVertical,
-  Pin,
   Puzzle,
   TerminalSquare,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { FRAMER_LAYOUT_TRANSITION, FRAMER_POPUP_TRANSITION } from '../../lib/motion/springs';
@@ -25,18 +27,18 @@ import { useChamberStore } from '../../store/useChamberStore';
 import type { PlanBlock, PromptAttachment, ToolCallBlock, TouchedFile, WorkStatusSectionId } from '../../types';
 
 export const OVERVIEW_SECTIONS: Array<{ id: WorkStatusSectionId; label: string; desc: string }> = [
-  { id: 'pull_requests', label: 'Pull Requests', desc: '关联的 Pull Request 记录（占位）' },
-  { id: 'subagents', label: '子智能体', desc: '当前会话派发的子智能体与蜂群任务' },
-  { id: 'side_chats', label: '侧边对话', desc: '快速旁支对话入口（占位）' },
-  { id: 'background_tasks', label: '后台任务', desc: '命令执行与后台任务调用计数与明细' },
-  { id: 'goals', label: '目标', desc: 'ACP 实时同步的执行计划与目标步骤' },
-  { id: 'docs', label: '文档', desc: '本轮阅读的 Markdown 与参考文档' },
-  { id: 'artifacts', label: '产物', desc: '会话生成的计划、Walkthrough 与文档产物' },
-  { id: 'links', label: '链接', desc: '对话中出现的可跳转外部链接' },
-  { id: 'modified_files', label: '已修改文件', desc: '本轮修改与触达的工作区文件清单' },
-  { id: 'uploaded_files', label: '上传文件', desc: '本轮附加的图片与 @引用 文件' },
-  { id: 'skills_used', label: 'Skills Used', desc: '自动识别本轮调用的 Skill 技能包' },
-  { id: 'task_progress', label: '任务进度', desc: '实时运行态、粒子球状态与工具耗时时间线' },
+  { id: 'pull_requests', label: 'Pull Requests', desc: '关联的 Pull Request 记录（有数据时自动载入）' },
+  { id: 'subagents', label: '子智能体', desc: '当前会话派发的子智能体与蜂群任务（有数据时自动载入）' },
+  { id: 'side_chats', label: '侧边对话', desc: '旁支对话记录（有数据时自动载入）' },
+  { id: 'background_tasks', label: '后台任务', desc: '命令执行与后台任务调用计数与明细（有数据时自动载入）' },
+  { id: 'goals', label: '目标', desc: 'ACP 实时同步的执行计划与目标步骤（有数据时自动载入）' },
+  { id: 'docs', label: '文档', desc: '本轮阅读的 Markdown 与参考文档（有数据时自动载入）' },
+  { id: 'artifacts', label: '产物', desc: '会话生成的计划、Walkthrough 与文档产物（有数据时自动载入）' },
+  { id: 'links', label: '链接', desc: '对话中出现的可跳转外部链接（有数据时自动载入）' },
+  { id: 'modified_files', label: '已修改文件', desc: '本轮修改与触达的工作区文件清单（有数据时自动载入）' },
+  { id: 'uploaded_files', label: '上传文件', desc: '本轮附加的图片与 @引用 文件（有数据时自动载入）' },
+  { id: 'skills_used', label: 'Skills Used', desc: '自动识别本轮调用的 Skill 技能包（有数据时自动载入）' },
+  { id: 'task_progress', label: '任务进度', desc: '常驻实时运行态、粒子球状态与工具耗时时间线' },
 ];
 
 function formatShortDuration(ms?: number): string {
@@ -70,33 +72,54 @@ function prettyArtifactTitle(filePath: string): string {
     .join(' ');
 }
 
+function handleFileRowClick(filePath: string) {
+  if (window.antiChamberDesktop?.showItemInFolder) {
+    void window.antiChamberDesktop.showItemInFolder(filePath);
+    return;
+  }
+  void navigator.clipboard?.writeText(filePath);
+  toast.success(`已复制路径：${fileBasename(filePath)}`);
+}
+
 /** Color-coded file-type micro badge matching PowerTools / IDE file icons */
 function FileTypeGlyph({ path }: { path: string }) {
   const ext = fileBasename(path).split('.').pop()?.toLowerCase() || '';
   if (ext === 'css' || ext === 'scss') {
     return (
-      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center font-mono text-[10px] font-bold" style={{ color: '#2563eb' }}>
+      <span
+        className="inline-flex h-4 w-4 shrink-0 items-center justify-center font-mono text-[10px] font-bold"
+        style={{ color: '#2563eb' }}
+      >
         {'{}'}
       </span>
     );
   }
   if (ext === 'json') {
     return (
-      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] font-mono text-[8.5px] font-bold" style={{ color: '#0d9488', backgroundColor: 'rgba(13,148,136,0.12)' }}>
+      <span
+        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] font-mono text-[8.5px] font-bold"
+        style={{ color: '#0d9488', backgroundColor: 'rgba(13,148,136,0.12)' }}
+      >
         JS
       </span>
     );
   }
   if (ext === 'ts' || ext === 'tsx') {
     return (
-      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] font-mono text-[8.5px] font-bold" style={{ color: '#2563eb', backgroundColor: 'rgba(37,99,235,0.12)' }}>
+      <span
+        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] font-mono text-[8.5px] font-bold"
+        style={{ color: '#2563eb', backgroundColor: 'rgba(37,99,235,0.12)' }}
+      >
         TS
       </span>
     );
   }
-  if (ext === 'js' || ext === 'jsx' || ext === 'mjs') {
+  if (ext === 'js' || ext === 'jsx' || ext === 'mjs' || ext === 'cjs') {
     return (
-      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] font-mono text-[8.5px] font-bold" style={{ color: '#d97706', backgroundColor: 'rgba(217,119,6,0.12)' }}>
+      <span
+        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] font-mono text-[8.5px] font-bold"
+        style={{ color: '#d97706', backgroundColor: 'rgba(217,119,6,0.12)' }}
+      >
         JS
       </span>
     );
@@ -134,7 +157,7 @@ function StatusParticleOrb({ active, warning }: { active: boolean; warning?: boo
           cy={cy}
           r={r}
           fill={color}
-          opacity={active ? 0.5 + (i % 5) * 0.1 : 0.32 + (i % 4) * 0.12}
+          opacity={active ? 0.52 + (i % 5) * 0.1 : 0.34 + (i % 4) * 0.12}
         />
       ))}
     </motion.svg>
@@ -159,27 +182,48 @@ function OverviewSection({
   children,
 }: OverviewSectionProps) {
   return (
-    <section className="border-t py-2" style={{ borderColor: 'var(--divider)' }}>
-      <button
-        type="button"
-        onClick={onToggle}
-        className="flex w-full items-center gap-1.5 px-3 py-0.5 text-left transition-colors hover:opacity-85"
-      >
-        <span className="text-[12px] font-medium" style={{ color: 'var(--muted-foreground)' }}>
-          {title}
-        </span>
-        {typeof count === 'number' && count > 0 && (
-          <span
-            className="inline-flex min-w-[18px] items-center justify-center rounded-full px-1.5 py-[1px] font-mono text-[10.5px] font-semibold tabular-nums"
-            style={{
-              backgroundColor: highlightBadge ? 'var(--user-bubble-bg)' : 'var(--elevated)',
-              color: highlightBadge ? 'var(--primary)' : 'var(--muted-foreground)',
-            }}
-          >
-            {count}
+    <motion.section
+      layout
+      initial={{ opacity: 0, height: 0 }}
+      animate={{ opacity: 1, height: 'auto' }}
+      exit={{ opacity: 0, height: 0 }}
+      transition={FRAMER_LAYOUT_TRANSITION}
+      className="overflow-hidden border-t py-1.5"
+      style={{ borderColor: 'var(--divider)' }}
+    >
+      <div className="px-1.5">
+        <button
+          type="button"
+          onClick={onToggle}
+          className="group/ovsec flex w-full items-center justify-between gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors duration-150 hover:bg-[var(--interactive-hover)]"
+        >
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span
+              className="text-[12px] font-medium transition-colors duration-150 group-hover/ovsec:text-[var(--foreground)]"
+              style={{ color: 'var(--muted-foreground)' }}
+            >
+              {title}
+            </span>
+            {typeof count === 'number' && count > 0 && (
+              <span
+                className="inline-flex min-w-[18px] items-center justify-center rounded-full px-1.5 py-[1px] font-mono text-[10.5px] font-semibold tabular-nums transition-colors duration-150"
+                style={{
+                  backgroundColor: highlightBadge ? 'var(--user-bubble-bg)' : 'var(--elevated)',
+                  color: highlightBadge ? 'var(--primary)' : 'var(--muted-foreground)',
+                }}
+              >
+                {count}
+              </span>
+            )}
           </span>
-        )}
-      </button>
+          <span
+            className="opacity-0 transition-opacity duration-150 group-hover/ovsec:opacity-100"
+            style={{ color: 'var(--muted-foreground)' }}
+          >
+            {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+          </span>
+        </button>
+      </div>
 
       <AnimatePresence initial={false}>
         {expanded && children && (
@@ -190,11 +234,11 @@ function OverviewSection({
             transition={FRAMER_LAYOUT_TRANSITION}
             className="overflow-hidden"
           >
-            <div className="mt-1.5 space-y-1 px-3">{children}</div>
+            <div className="mt-1 space-y-0.5 px-2">{children}</div>
           </motion.div>
         )}
       </AnimatePresence>
-    </section>
+    </motion.section>
   );
 }
 
@@ -211,6 +255,7 @@ export function WorkStatusPanel() {
     activeContextPanel,
     workStatusOpen,
     workStatusExpanded,
+    setWorkStatusOpen,
     toggleContextPanel,
     openSettings,
     toggleWorkStatusExpanded,
@@ -218,7 +263,6 @@ export function WorkStatusPanel() {
   } = useChamberStore();
 
   const [menuOpen, setMenuOpen] = useState(false);
-  const [pinned, setPinned] = useState(true);
   const [showAllFiles, setShowAllFiles] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -280,7 +324,6 @@ export function WorkStatusPanel() {
         if (b.kind === 'plan') {
           plan = b;
         } else if (b.kind === 'text') {
-          // Detect /skill invocations in user messages
           if (msg.role === 'user') {
             const cmdMatches = b.text.matchAll(/(?:^|\s)\/([a-zA-Z0-9_-]+)/g);
             for (const m of cmdMatches) {
@@ -290,7 +333,6 @@ export function WorkStatusPanel() {
               }
             }
           }
-          // Extract URLs
           const urlMatches = b.text.matchAll(/https?:\/\/[^\s)>"'`]+/g);
           for (const m of urlMatches) {
             linkSet.add(m[0].replace(/[.,;!?]+$/, ''));
@@ -311,7 +353,6 @@ export function WorkStatusPanel() {
           ) {
             bgTasks.push(b);
           }
-          // Detect SKILL.md reads in rawInput or title
           const rawStr = JSON.stringify(b.rawInput || '') + ' ' + b.title;
           const skillPathMatch = rawStr.match(/skills[\\/]([^\\/"]+)[\\/]SKILL\.md/i);
           if (skillPathMatch && skillPathMatch[1]) {
@@ -351,6 +392,21 @@ export function WorkStatusPanel() {
       needsPermission: pendingPermissions.some((p) => p.sessionId === session.id),
     };
   }, [session, pendingPermissions]);
+
+  const sectionCounts: Record<WorkStatusSectionId, number> = {
+    pull_requests: 0,
+    subagents: overview.subagentTools.length,
+    side_chats: 0,
+    background_tasks: overview.bgTaskTools.length,
+    goals: overview.latestPlan?.entries.length || 0,
+    docs: overview.docs.length,
+    artifacts: overview.artifacts.length,
+    links: overview.links.length,
+    modified_files: overview.modifiedFiles.length,
+    uploaded_files: overview.uploadedFiles.length,
+    skills_used: overview.skillsUsed.length,
+    task_progress: overview.allTools.length,
+  };
 
   const activeModelLabel = useMemo(() => {
     const src = session || status.defaults;
@@ -422,61 +478,36 @@ export function WorkStatusPanel() {
     <AnimatePresence initial={false}>
       {workStatusOpen && (
         <motion.aside
-          aria-label="概览侧栏"
+          aria-label="概览悬浮卡片"
           initial={{ width: 0, opacity: 0 }}
-          animate={{ width: pinned ? 276 : 284, opacity: 1 }}
+          animate={{ width: 280, opacity: 1 }}
           exit={{ width: 0, opacity: 0 }}
           transition={FRAMER_LAYOUT_TRANSITION}
-          className={
-            pinned
-              ? 'flex h-full shrink-0 overflow-hidden border-l select-none'
-              : 'flex shrink-0 self-start overflow-hidden py-2.5 pr-2.5 pl-1 select-none'
-          }
-          style={{
-            borderColor: pinned ? 'var(--divider)' : undefined,
-            backgroundColor: pinned ? 'var(--background)' : undefined,
-            maxHeight: '100%',
-          }}
+          className="flex shrink-0 self-start overflow-visible py-2.5 pr-2.5 pl-1 select-none"
+          style={{ maxHeight: '100%' }}
         >
+          {/* Auto-height floating card that hugs content dynamically and squeezes Chat */}
           <div
-            className={
-              pinned
-                ? 'relative flex h-full w-[276px] shrink-0 flex-col overflow-hidden'
-                : 'oc-floating relative flex max-h-[calc(100vh-4.5rem)] w-[272px] shrink-0 flex-col overflow-hidden rounded-[12px] border backdrop-blur-md'
-            }
-            style={
-              pinned
-                ? { backgroundColor: 'var(--background)' }
-                : {
-                    backgroundColor: 'color-mix(in srgb, var(--popover) 96%, transparent)',
-                    borderColor: 'var(--oc-edge)',
-                  }
-            }
+            className="oc-floating relative flex max-h-[calc(100vh-4.5rem)] w-[268px] shrink-0 flex-col rounded-[12px] border backdrop-blur-md transition-shadow duration-200"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--popover) 96%, transparent)',
+              borderColor: 'var(--oc-edge)',
+            }}
           >
-            {/* Overview Header: 概览 + Pin + ⋮ 自定义显示项 */}
-            <div className="flex h-9 shrink-0 items-center justify-between px-3 pt-1">
+            {/* Card Header: 概览 + ⋮ 自定义显示项 + × 关闭 */}
+            <div className="flex h-9 shrink-0 items-center justify-between px-3 pt-0.5">
               <span className="text-[12px] font-medium" style={{ color: 'var(--muted-foreground)' }}>
                 概览
               </span>
 
               <div className="flex items-center gap-0.5" ref={menuRef}>
-                <button
-                  type="button"
-                  onClick={() => setPinned((v) => !v)}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-[var(--interactive-hover)]"
-                  style={{ color: pinned ? 'var(--primary)' : 'var(--muted-foreground)' }}
-                  title={pinned ? '取消固定（切换为自适应悬浮卡片）' : '固定为常驻概览侧栏'}
-                >
-                  <Pin className="h-3.5 w-3.5" />
-                </button>
-
                 <div className="relative">
                   <button
                     type="button"
                     aria-label="自定义显示项"
                     aria-expanded={menuOpen}
                     onClick={() => setMenuOpen((v) => !v)}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-[var(--interactive-hover)]"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md transition-all duration-150 hover:bg-[var(--interactive-hover)] hover:text-[var(--foreground)]"
                     style={{ color: menuOpen ? 'var(--foreground)' : 'var(--muted-foreground)' }}
                     title="自定义显示项"
                   >
@@ -492,7 +523,7 @@ export function WorkStatusPanel() {
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.97, y: -2 }}
                         transition={FRAMER_POPUP_TRANSITION}
-                        className="oc-floating absolute top-7 right-0 z-40 w-44 rounded-xl border py-1.5 text-[12.5px]"
+                        className="oc-floating absolute top-7 right-0 z-50 w-48 rounded-xl border py-1.5 text-[12.5px]"
                         style={{
                           backgroundColor: 'var(--popover)',
                           borderColor: 'var(--oc-edge)',
@@ -507,6 +538,7 @@ export function WorkStatusPanel() {
                         <div className="max-h-[min(460px,75vh)] overflow-y-auto py-0.5">
                           {OVERVIEW_SECTIONS.map((sec) => {
                             const visible = !hiddenSet.has(sec.id);
+                            const count = sectionCounts[sec.id];
                             return (
                               <button
                                 key={sec.id}
@@ -514,15 +546,25 @@ export function WorkStatusPanel() {
                                 role="menuitemcheckbox"
                                 aria-checked={visible}
                                 onClick={() => void toggleWorkStatusSectionHidden(sec.id)}
-                                className="flex w-full items-center justify-between px-3 py-1.5 text-left transition-colors hover:bg-[var(--interactive-hover)]"
+                                className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left transition-colors duration-150 hover:bg-[var(--interactive-hover)]"
                                 style={{ color: 'var(--foreground)' }}
                               >
-                                <span className="truncate">{sec.label}</span>
+                                <span className="flex min-w-0 items-center gap-1.5 truncate">
+                                  <span className="truncate">{sec.label}</span>
+                                  {count > 0 && (
+                                    <span
+                                      className="rounded-full px-1.5 font-mono text-[10px] tabular-nums"
+                                      style={{ backgroundColor: 'var(--elevated)', color: 'var(--muted-foreground)' }}
+                                    >
+                                      {count}
+                                    </span>
+                                  )}
+                                </span>
                                 <Check
-                                  className="h-3.5 w-3.5 shrink-0 transition-opacity"
+                                  className="h-3.5 w-3.5 shrink-0 transition-opacity duration-150"
                                   style={{
-                                    color: 'var(--foreground)',
-                                    opacity: visible ? 0.85 : 0,
+                                    color: 'var(--primary)',
+                                    opacity: visible ? 1 : 0,
                                   }}
                                 />
                               </button>
@@ -533,13 +575,23 @@ export function WorkStatusPanel() {
                     )}
                   </AnimatePresence>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => setWorkStatusOpen(false)}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md transition-all duration-150 hover:bg-[var(--interactive-hover)] hover:text-[var(--foreground)]"
+                  style={{ color: 'var(--muted-foreground)' }}
+                  title="收起概览悬浮卡片 (Ctrl+J)"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               </div>
             </div>
 
-            {/* Scrollable Body */}
-            <div className="oc-hide-scrollbar flex-1 overflow-y-auto pb-3">
-              {/* Top Quick Navigation: 审查 / 文件 / 终端 / 插件 */}
-              <div className="space-y-0.5 px-2 pb-2">
+            {/* Auto-sizing Content Body (scrolls only when exceeding viewport height) */}
+            <div className="oc-hide-scrollbar overflow-y-auto pb-2">
+              {/* Persistent Top Quick Navigation: 审查 / 文件 / 终端 / 插件 */}
+              <div className="space-y-0.5 px-1.5 pb-1.5">
                 {quickNavItems.map((item) => {
                   const Icon = item.icon;
                   return (
@@ -547,47 +599,40 @@ export function WorkStatusPanel() {
                       key={item.id}
                       type="button"
                       onClick={item.onClick}
-                      className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[13px] font-medium transition-colors hover:bg-[var(--interactive-hover)]"
+                      className="group/qnav flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[13px] font-medium transition-all duration-150 hover:bg-[var(--interactive-hover)]"
                       style={{
-                        backgroundColor: item.active ? 'var(--user-bubble-bg)' : 'transparent',
+                        backgroundColor: item.active ? 'var(--user-bubble-bg)' : undefined,
                         color: item.active ? 'var(--primary)' : 'var(--foreground)',
                       }}
                     >
                       <Icon
-                        className="h-4 w-4 shrink-0"
+                        className="h-4 w-4 shrink-0 transition-colors duration-150 group-hover/qnav:text-[var(--primary)]"
                         style={{ color: item.active ? 'var(--primary)' : 'var(--muted-foreground)' }}
                       />
-                      <span>{item.label}</span>
+                      <span className="transition-transform duration-150 group-hover/qnav:translate-x-[1px]">
+                        {item.label}
+                      </span>
                     </button>
                   );
                 })}
               </div>
 
-              {/* Pull Requests */}
-              {!hiddenSet.has('pull_requests') && (
-                <OverviewSection
-                  title="Pull Requests"
-                  count={0}
-                  expanded={isExpanded('pull_requests', false)}
-                  onToggle={() => toggleSection('pull_requests', false)}
-                >
-                  <div className="text-[11.5px]" style={{ color: 'var(--muted-foreground)' }}>
-                    暂无关联 Pull Request（外观占位）
-                  </div>
-                </OverviewSection>
-              )}
-
-              {/* 子智能体 */}
-              {!hiddenSet.has('subagents') && (
-                <OverviewSection
-                  title="子智能体"
-                  count={overview.subagentTools.length}
-                  expanded={isExpanded('subagents', overview.subagentTools.length > 0)}
-                  onToggle={() => toggleSection('subagents', overview.subagentTools.length > 0)}
-                >
-                  {overview.subagentTools.length > 0 ? (
-                    overview.subagentTools.map((tc) => (
-                      <div key={tc.toolCallId} className="flex items-center gap-2 py-0.5 text-[12.5px]">
+              {/* Dynamic Sections: mounted ONLY when content exists (有内容常驻，无内容按需动态载入) */}
+              <AnimatePresence initial={false}>
+                {/* 子智能体 */}
+                {!hiddenSet.has('subagents') && overview.subagentTools.length > 0 && (
+                  <OverviewSection
+                    key="subagents"
+                    title="子智能体"
+                    count={overview.subagentTools.length}
+                    expanded={isExpanded('subagents', true)}
+                    onToggle={() => toggleSection('subagents', true)}
+                  >
+                    {overview.subagentTools.map((tc) => (
+                      <div
+                        key={tc.toolCallId}
+                        className="flex items-center gap-2 rounded-md px-1.5 py-1 text-[12.5px] transition-colors duration-150 hover:bg-[var(--interactive-hover)]"
+                      >
                         <span
                           className="h-2 w-2 shrink-0 rounded-full"
                           style={{
@@ -603,73 +648,53 @@ export function WorkStatusPanel() {
                           {tc.title}
                         </span>
                       </div>
-                    ))
-                  ) : (
-                    <div className="text-[11.5px]" style={{ color: 'var(--muted-foreground)' }}>
-                      当前会话暂无子智能体调用
-                    </div>
-                  )}
-                </OverviewSection>
-              )}
+                    ))}
+                  </OverviewSection>
+                )}
 
-              {/* 侧边对话 */}
-              {!hiddenSet.has('side_chats') && (
-                <OverviewSection
-                  title="侧边对话"
-                  count={0}
-                  expanded={isExpanded('side_chats', false)}
-                  onToggle={() => toggleSection('side_chats', false)}
-                >
-                  <button
-                    type="button"
-                    onClick={() => toast.info('侧边对话为外观占位入口，待后续指令接入')}
-                    className="flex w-full items-center gap-2 rounded-md py-1 text-left text-[12.5px] transition-colors hover:bg-[var(--interactive-hover)]"
-                    style={{ color: 'var(--fg-secondary)' }}
+                {/* 后台任务 */}
+                {!hiddenSet.has('background_tasks') && overview.bgTaskTools.length > 0 && (
+                  <OverviewSection
+                    key="background_tasks"
+                    title="后台任务"
+                    count={overview.bgTaskTools.length}
+                    expanded={isExpanded('background_tasks', false)}
+                    onToggle={() => toggleSection('background_tasks', false)}
                   >
-                    <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--muted-foreground)' }} />
-                    <span className="truncate">新建旁支对话（占位）</span>
-                  </button>
-                </OverviewSection>
-              )}
-
-              {/* 后台任务 */}
-              {!hiddenSet.has('background_tasks') && (
-                <OverviewSection
-                  title="后台任务"
-                  count={overview.bgTaskTools.length}
-                  expanded={isExpanded('background_tasks', false)}
-                  onToggle={() => toggleSection('background_tasks', false)}
-                >
-                  {overview.bgTaskTools.length > 0 ? (
-                    overview.bgTaskTools.slice(-8).reverse().map((tc) => (
-                      <div key={tc.toolCallId} className="flex items-center justify-between gap-2 py-0.5 text-[12px]">
-                        <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--fg-secondary)' }} title={tc.title}>
+                    {overview.bgTaskTools.slice(-8).reverse().map((tc) => (
+                      <div
+                        key={tc.toolCallId}
+                        className="flex items-center justify-between gap-2 rounded-md px-1.5 py-1 text-[12px] transition-colors duration-150 hover:bg-[var(--interactive-hover)]"
+                        title={tc.title}
+                      >
+                        <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--fg-secondary)' }}>
                           {tc.title}
                         </span>
-                        <span className="shrink-0 font-mono text-[11px] tabular-nums" style={{ color: 'var(--muted-foreground)' }}>
+                        <span
+                          className="shrink-0 font-mono text-[11px] tabular-nums"
+                          style={{ color: 'var(--muted-foreground)' }}
+                        >
                           {tc.startedAt && tc.endedAt ? formatShortDuration(tc.endedAt - tc.startedAt) : tc.status}
                         </span>
                       </div>
-                    ))
-                  ) : (
-                    <div className="text-[11.5px]" style={{ color: 'var(--muted-foreground)' }}>
-                      暂无后台命令记录
-                    </div>
-                  )}
-                </OverviewSection>
-              )}
+                    ))}
+                  </OverviewSection>
+                )}
 
-              {/* 目标 (ACP Plan) */}
-              {!hiddenSet.has('goals') && (
-                <OverviewSection
-                  title="目标"
-                  count={overview.latestPlan?.entries.length || 0}
-                  expanded={isExpanded('goals', Boolean(overview.latestPlan?.entries.length))}
-                  onToggle={() => toggleSection('goals', Boolean(overview.latestPlan?.entries.length))}
-                >
-                  {overview.latestPlan && overview.latestPlan.entries.length > 0 ? (
-                    overview.latestPlan.entries.map((entry, idx) => (
-                      <div key={idx} className="flex items-start gap-2 py-0.5 text-[12.5px]">
+                {/* 目标 (ACP Plan) */}
+                {!hiddenSet.has('goals') && overview.latestPlan && overview.latestPlan.entries.length > 0 && (
+                  <OverviewSection
+                    key="goals"
+                    title="目标"
+                    count={overview.latestPlan.entries.length}
+                    expanded={isExpanded('goals', true)}
+                    onToggle={() => toggleSection('goals', true)}
+                  >
+                    {overview.latestPlan.entries.map((entry, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-start gap-2 rounded-md px-1.5 py-1 text-[12.5px] transition-colors duration-150 hover:bg-[var(--interactive-hover)]"
+                      >
                         {entry.status === 'completed' ? (
                           <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: 'var(--status-success)' }} />
                         ) : entry.status === 'in_progress' ? (
@@ -686,168 +711,166 @@ export function WorkStatusPanel() {
                           {entry.content}
                         </span>
                       </div>
-                    ))
-                  ) : (
-                    <div className="text-[11.5px]" style={{ color: 'var(--muted-foreground)' }}>
-                      当前会话暂无目标步骤
-                    </div>
-                  )}
-                </OverviewSection>
-              )}
+                    ))}
+                  </OverviewSection>
+                )}
 
-              {/* 文档 */}
-              {!hiddenSet.has('docs') && (
-                <OverviewSection
-                  title="文档"
-                  count={overview.docs.length}
-                  expanded={isExpanded('docs', false)}
-                  onToggle={() => toggleSection('docs', false)}
-                >
-                  {overview.docs.length > 0 ? (
-                    overview.docs.map((doc) => (
-                      <div key={doc.path} className="flex items-center gap-2 py-0.5 text-[12.5px]" title={doc.path}>
+                {/* 文档 */}
+                {!hiddenSet.has('docs') && overview.docs.length > 0 && (
+                  <OverviewSection
+                    key="docs"
+                    title="文档"
+                    count={overview.docs.length}
+                    expanded={isExpanded('docs', true)}
+                    onToggle={() => toggleSection('docs', true)}
+                  >
+                    {overview.docs.map((doc) => (
+                      <button
+                        key={doc.path}
+                        type="button"
+                        onClick={() => handleFileRowClick(doc.path)}
+                        className="group/row flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[12.5px] transition-colors duration-150 hover:bg-[var(--interactive-hover)]"
+                        title={doc.path}
+                      >
                         <FileText className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--muted-foreground)' }} />
-                        <span className="truncate font-medium" style={{ color: 'var(--foreground)' }}>
+                        <span className="min-w-0 flex-1 truncate font-medium" style={{ color: 'var(--foreground)' }}>
                           {fileBasename(doc.path)}
                         </span>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="text-[11.5px]" style={{ color: 'var(--muted-foreground)' }}>
-                      暂无关联文档
-                    </div>
-                  )}
-                </OverviewSection>
-              )}
+                        <FolderOpen
+                          className="h-3 w-3 shrink-0 opacity-0 transition-opacity duration-150 group-hover/row:opacity-75"
+                          style={{ color: 'var(--muted-foreground)' }}
+                        />
+                      </button>
+                    ))}
+                  </OverviewSection>
+                )}
 
-              {/* 产物 */}
-              {!hiddenSet.has('artifacts') && (
-                <OverviewSection
-                  title="产物"
-                  count={overview.artifacts.length}
-                  expanded={isExpanded('artifacts', overview.artifacts.length > 0)}
-                  onToggle={() => toggleSection('artifacts', overview.artifacts.length > 0)}
-                >
-                  {overview.artifacts.length > 0 ? (
-                    overview.artifacts.map((art) => {
+                {/* 产物 */}
+                {!hiddenSet.has('artifacts') && overview.artifacts.length > 0 && (
+                  <OverviewSection
+                    key="artifacts"
+                    title="产物"
+                    count={overview.artifacts.length}
+                    expanded={isExpanded('artifacts', true)}
+                    onToggle={() => toggleSection('artifacts', true)}
+                  >
+                    {overview.artifacts.map((art) => {
                       const isWalk = /walkthrough/i.test(art.path);
                       return (
-                        <div
+                        <button
                           key={art.path}
-                          className="flex items-center gap-2 rounded-md py-1 text-[13px]"
+                          type="button"
+                          onClick={() => handleFileRowClick(art.path)}
+                          className="group/row flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[13px] transition-colors duration-150 hover:bg-[var(--interactive-hover)]"
                           title={art.path}
                         >
                           {isWalk ? (
-                            <BookOpen className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--muted-foreground)' }} />
+                            <BookOpen className="h-3.5 w-3.5 shrink-0 transition-colors group-hover/row:text-[var(--primary)]" style={{ color: 'var(--muted-foreground)' }} />
                           ) : (
-                            <FileText className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--muted-foreground)' }} />
+                            <FileText className="h-3.5 w-3.5 shrink-0 transition-colors group-hover/row:text-[var(--primary)]" style={{ color: 'var(--muted-foreground)' }} />
                           )}
-                          <span className="truncate font-medium" style={{ color: 'var(--foreground)' }}>
+                          <span className="min-w-0 flex-1 truncate font-medium" style={{ color: 'var(--foreground)' }}>
                             {prettyArtifactTitle(art.path)}
                           </span>
-                        </div>
+                          <FolderOpen
+                            className="h-3 w-3 shrink-0 opacity-0 transition-opacity duration-150 group-hover/row:opacity-75"
+                            style={{ color: 'var(--muted-foreground)' }}
+                          />
+                        </button>
                       );
-                    })
-                  ) : (
-                    <div className="text-[11.5px]" style={{ color: 'var(--muted-foreground)' }}>
-                      暂无会话产物
-                    </div>
-                  )}
-                </OverviewSection>
-              )}
+                    })}
+                  </OverviewSection>
+                )}
 
-              {/* 链接 */}
-              {!hiddenSet.has('links') && (
-                <OverviewSection
-                  title="链接"
-                  count={overview.links.length}
-                  expanded={isExpanded('links', false)}
-                  onToggle={() => toggleSection('links', false)}
-                >
-                  {overview.links.length > 0 ? (
-                    overview.links.map((url) => (
+                {/* 链接 */}
+                {!hiddenSet.has('links') && overview.links.length > 0 && (
+                  <OverviewSection
+                    key="links"
+                    title="链接"
+                    count={overview.links.length}
+                    expanded={isExpanded('links', true)}
+                    onToggle={() => toggleSection('links', true)}
+                  >
+                    {overview.links.map((url) => (
                       <a
                         key={url}
                         href={url}
                         target="_blank"
                         rel="noreferrer"
-                        className="flex items-center gap-1.5 py-0.5 text-[12px] hover:underline"
+                        onClick={(e) => {
+                          if (window.antiChamberDesktop?.openExternal) {
+                            e.preventDefault();
+                            void window.antiChamberDesktop.openExternal(url);
+                          }
+                        }}
+                        className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[12px] transition-colors duration-150 hover:bg-[var(--interactive-hover)] hover:underline"
                         style={{ color: 'var(--primary)' }}
                         title={url}
                       >
                         <ExternalLink className="h-3 w-3 shrink-0" />
                         <span className="truncate">{url.replace(/^https?:\/\//, '')}</span>
                       </a>
-                    ))
-                  ) : (
-                    <div className="text-[11.5px]" style={{ color: 'var(--muted-foreground)' }}>
-                      暂无对话链接
-                    </div>
-                  )}
-                </OverviewSection>
-              )}
+                    ))}
+                  </OverviewSection>
+                )}
 
-              {/* 已修改文件 */}
-              {!hiddenSet.has('modified_files') && (
-                <OverviewSection
-                  title="已修改文件"
-                  count={overview.modifiedFiles.length}
-                  expanded={isExpanded('modified_files', overview.modifiedFiles.length > 0)}
-                  onToggle={() => toggleSection('modified_files', overview.modifiedFiles.length > 0)}
-                >
-                  {overview.modifiedFiles.length > 0 ? (
-                    <>
-                      <div className="space-y-1">
-                        {visibleFiles.map((f) => (
-                          <div
-                            key={f.path}
-                            className="flex items-baseline gap-1.5 rounded py-0.5 text-[12.5px]"
-                            title={f.path}
-                          >
-                            <FileTypeGlyph path={f.path} />
-                            <span className="shrink-0 font-semibold" style={{ color: 'var(--foreground)' }}>
-                              {fileBasename(f.path)}
-                            </span>
-                            <span
-                              className="min-w-0 flex-1 truncate font-mono text-[11px]"
-                              style={{ color: 'var(--muted-foreground)' }}
-                            >
-                              {normalizeDisplayPath(f.path)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-
-                      {overview.modifiedFiles.length > 4 && (
-                        <button
-                          type="button"
-                          onClick={() => setShowAllFiles((v) => !v)}
-                          className="mt-1 text-[12px] font-medium transition-opacity hover:opacity-80"
+                {/* 已修改文件 */}
+                {!hiddenSet.has('modified_files') && overview.modifiedFiles.length > 0 && (
+                  <OverviewSection
+                    key="modified_files"
+                    title="已修改文件"
+                    count={overview.modifiedFiles.length}
+                    expanded={isExpanded('modified_files', true)}
+                    onToggle={() => toggleSection('modified_files', true)}
+                  >
+                    {visibleFiles.map((f) => (
+                      <button
+                        key={f.path}
+                        type="button"
+                        onClick={() => handleFileRowClick(f.path)}
+                        className="group/row flex w-full items-baseline gap-1.5 rounded-md px-1.5 py-1 text-left text-[12.5px] transition-colors duration-150 hover:bg-[var(--interactive-hover)]"
+                        title={`${f.path}（点击定位/复制路径）`}
+                      >
+                        <FileTypeGlyph path={f.path} />
+                        <span className="shrink-0 font-semibold" style={{ color: 'var(--foreground)' }}>
+                          {fileBasename(f.path)}
+                        </span>
+                        <span
+                          className="min-w-0 flex-1 truncate font-mono text-[11px]"
                           style={{ color: 'var(--muted-foreground)' }}
                         >
-                          {showAllFiles ? '收起列表' : `查看全部 (${overview.modifiedFiles.length})`}
-                        </button>
-                      )}
-                    </>
-                  ) : (
-                    <div className="text-[11.5px]" style={{ color: 'var(--muted-foreground)' }}>
-                      本轮尚未修改工作区文件
-                    </div>
-                  )}
-                </OverviewSection>
-              )}
+                          {normalizeDisplayPath(f.path)}
+                        </span>
+                      </button>
+                    ))}
 
-              {/* 上传文件 */}
-              {!hiddenSet.has('uploaded_files') && (
-                <OverviewSection
-                  title="上传文件"
-                  count={overview.uploadedFiles.length}
-                  expanded={isExpanded('uploaded_files', overview.uploadedFiles.length > 0)}
-                  onToggle={() => toggleSection('uploaded_files', overview.uploadedFiles.length > 0)}
-                >
-                  {overview.uploadedFiles.length > 0 ? (
-                    overview.uploadedFiles.map((att) => (
-                      <div key={att.id} className="flex items-center gap-2 py-0.5 text-[12.5px]">
+                    {overview.modifiedFiles.length > 4 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllFiles((v) => !v)}
+                        className="mt-0.5 rounded-md px-1.5 py-1 text-[12px] font-medium transition-colors duration-150 hover:bg-[var(--interactive-hover)] hover:text-[var(--foreground)]"
+                        style={{ color: 'var(--muted-foreground)' }}
+                      >
+                        {showAllFiles ? '收起列表' : `查看全部 (${overview.modifiedFiles.length})`}
+                      </button>
+                    )}
+                  </OverviewSection>
+                )}
+
+                {/* 上传文件 */}
+                {!hiddenSet.has('uploaded_files') && overview.uploadedFiles.length > 0 && (
+                  <OverviewSection
+                    key="uploaded_files"
+                    title="上传文件"
+                    count={overview.uploadedFiles.length}
+                    expanded={isExpanded('uploaded_files', true)}
+                    onToggle={() => toggleSection('uploaded_files', true)}
+                  >
+                    {overview.uploadedFiles.map((att) => (
+                      <div
+                        key={att.id}
+                        className="flex items-center gap-2 rounded-md px-1.5 py-1 text-[12.5px] transition-colors duration-150 hover:bg-[var(--interactive-hover)]"
+                      >
                         {att.kind === 'image' ? (
                           <ImageIcon className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--primary)' }} />
                         ) : (
@@ -857,41 +880,35 @@ export function WorkStatusPanel() {
                           {att.name}
                         </span>
                       </div>
-                    ))
-                  ) : (
-                    <div className="text-[11.5px]" style={{ color: 'var(--muted-foreground)' }}>
-                      暂无上传或引用附件
-                    </div>
-                  )}
-                </OverviewSection>
-              )}
+                    ))}
+                  </OverviewSection>
+                )}
 
-              {/* Skills Used */}
-              {!hiddenSet.has('skills_used') && (
-                <OverviewSection
-                  title="Skills Used"
-                  count={overview.skillsUsed.length}
-                  expanded={isExpanded('skills_used', overview.skillsUsed.length > 0)}
-                  onToggle={() => toggleSection('skills_used', overview.skillsUsed.length > 0)}
-                >
-                  {overview.skillsUsed.length > 0 ? (
-                    overview.skillsUsed.map((skill) => (
-                      <div key={skill} className="flex items-center gap-2 py-0.5 text-[13px]">
+                {/* Skills Used */}
+                {!hiddenSet.has('skills_used') && overview.skillsUsed.length > 0 && (
+                  <OverviewSection
+                    key="skills_used"
+                    title="Skills Used"
+                    count={overview.skillsUsed.length}
+                    expanded={isExpanded('skills_used', true)}
+                    onToggle={() => toggleSection('skills_used', true)}
+                  >
+                    {overview.skillsUsed.map((skill) => (
+                      <div
+                        key={skill}
+                        className="flex items-center gap-2 rounded-md px-1.5 py-1 text-[13px] transition-colors duration-150 hover:bg-[var(--interactive-hover)]"
+                      >
                         <FileText className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--muted-foreground)' }} />
                         <span className="truncate font-medium" style={{ color: 'var(--foreground)' }}>
                           {skill}
                         </span>
                       </div>
-                    ))
-                  ) : (
-                    <div className="text-[11.5px]" style={{ color: 'var(--muted-foreground)' }}>
-                      本轮尚未触发 Skill
-                    </div>
-                  )}
-                </OverviewSection>
-              )}
+                    ))}
+                  </OverviewSection>
+                )}
+              </AnimatePresence>
 
-              {/* 任务进度 (PowerTools Particle Orb + Vertical Tool Timeline) */}
+              {/* Persistent 任务进度 (always present unless manually hidden in 自定义显示项) */}
               {!hiddenSet.has('task_progress') && (
                 <OverviewSection
                   title="任务进度"
@@ -900,12 +917,8 @@ export function WorkStatusPanel() {
                   expanded={isExpanded('task_progress', true)}
                   onToggle={() => toggleSection('task_progress', true)}
                 >
-                  {/* Particle orb + live status headline */}
-                  <div className="flex items-center gap-2.5 py-1">
-                    <StatusParticleOrb
-                      active={Boolean(session?.busy)}
-                      warning={overview.needsPermission}
-                    />
+                  <div className="flex items-center gap-2.5 rounded-md px-1.5 py-1 transition-colors duration-150 hover:bg-[var(--interactive-hover)]">
+                    <StatusParticleOrb active={Boolean(session?.busy)} warning={overview.needsPermission} />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[13px] font-semibold" style={{ color: 'var(--foreground)' }}>
                         {overview.needsPermission
@@ -937,7 +950,10 @@ export function WorkStatusPanel() {
                               }}
                             />
                           </div>
-                          <span className="font-mono text-[10px] tabular-nums" style={{ color: 'var(--muted-foreground)' }}>
+                          <span
+                            className="font-mono text-[10px] tabular-nums"
+                            style={{ color: 'var(--muted-foreground)' }}
+                          >
                             {Math.round((session.contextUsage.used / session.contextUsage.size) * 100)}%
                           </span>
                         </div>
@@ -945,9 +961,11 @@ export function WorkStatusPanel() {
                     </div>
                   </div>
 
-                  {/* Vertical timeline of tool calls with real durations */}
                   {recentTimelineTools.length > 0 ? (
-                    <div className="relative mt-2 ml-2 space-y-2 border-l pl-3.5" style={{ borderColor: 'var(--divider)' }}>
+                    <div
+                      className="relative mt-1.5 ml-3 space-y-0.5 border-l pl-3"
+                      style={{ borderColor: 'var(--divider)' }}
+                    >
                       {recentTimelineTools.map((tc) => {
                         const dotColor =
                           tc.status === 'completed'
@@ -962,9 +980,12 @@ export function WorkStatusPanel() {
                               ? Date.now() - tc.startedAt
                               : undefined;
                         return (
-                          <div key={tc.toolCallId} className="relative flex items-center justify-between gap-2 text-[12px]">
+                          <div
+                            key={tc.toolCallId}
+                            className="relative flex items-center justify-between gap-2 rounded-md px-1.5 py-1 text-[12px] transition-colors duration-150 hover:bg-[var(--interactive-hover)]"
+                          >
                             <span
-                              className={`absolute -left-[18px] h-[7px] w-[7px] rounded-full ${
+                              className={`absolute -left-[16px] h-[7px] w-[7px] rounded-full ${
                                 tc.status === 'in_progress' ? 'animate-pulse' : ''
                               }`}
                               style={{ backgroundColor: dotColor }}
@@ -987,7 +1008,7 @@ export function WorkStatusPanel() {
                       })}
                     </div>
                   ) : (
-                    <div className="pt-1 font-mono text-[11px]" style={{ color: 'var(--muted-foreground)' }}>
+                    <div className="px-1.5 pt-0.5 font-mono text-[11px]" style={{ color: 'var(--muted-foreground)' }}>
                       {session?.lastTurnDurationMs
                         ? `上轮耗时 ${formatShortDuration(session.lastTurnDurationMs)}`
                         : `ACP v${status.agentInfo?.version || '1'}`}

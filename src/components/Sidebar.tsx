@@ -531,7 +531,14 @@ export function Sidebar() {
               actions={
                 <button
                   type="button"
-                  onClick={() => setAddingWs((v) => !v)}
+                  onClick={async () => {
+                    if (window.antiChamberDesktop?.pickDirectory) {
+                      const picked = await window.antiChamberDesktop.pickDirectory();
+                      if (picked) await addWorkspace(picked);
+                      return;
+                    }
+                    setAddingWs((v) => !v);
+                  }}
                   className="rounded p-1 transition-colors hover:bg-[var(--interactive-hover)]"
                   style={{ color: 'var(--muted-foreground)' }}
                   title="添加项目目录"

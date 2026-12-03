@@ -3,13 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "OpenChamber-inspired web UI for Google Antigravity via Agent Client Protocol (ACP)",
+  "main": "electron/main.cjs",
+  "description": "OpenChamber-inspired web & Electron desktop UI for Google Antigravity via Agent Client Protocol (ACP)",
   "scripts": {
     "dev": "concurrently -k -n server,web -c cyan,magenta \"npm run dev:server\" \"npm run dev:web\"",
     "dev:server": "tsx watch server/index.ts",
     "dev:web": "vite",
     "build": "tsc --noEmit && vite build",
     "start": "tsx server/index.ts",
+    "electron": "electron .",
+    "desktop": "npm run build && electron .",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -42,6 +45,7 @@
     "@types/ws": "^8.18.1",
     "@vitejs/plugin-react": "^4.5.2",
     "concurrently": "^9.1.2",
+    "electron": "^45.6.0",
     "tailwindcss": "^4.1.8",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3",
