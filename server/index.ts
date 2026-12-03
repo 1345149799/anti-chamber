@@ -202,9 +202,9 @@ app.post('/api/permissions/:requestId', (req, res) => {
 // Serve built frontend in production
 const distDir = path.resolve(__dirname, '..', 'dist');
 if (fs.existsSync(distDir)) {
-  app.use(express.static(distDir));
+  app.use(express.static(distDir, { dotfiles: 'allow' }));
   app.get('/{*splat}', (_req, res) => {
-    res.sendFile(path.join(distDir, 'index.html'));
+    res.sendFile('index.html', { root: distDir, dotfiles: 'allow' });
   });
 }
 
